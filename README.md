@@ -13,6 +13,10 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 - **Diffs and editor** (main area): side by side or unified diffs, and an editor with preview that saves by itself
 - **Devices** (right): start, stop and control Android emulators and phones
 
+### Git branch button on top
+
+![The branch button at the top left with its menu open: commit, push, new branch, new worktree and the list of branches](images/branch-button.png)
+
 ### Git panel, diff and files
 
 ![The Git panel along the bottom, with a side by side diff above it and the project tree on the right](images/git.png)
