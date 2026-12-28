@@ -14,12 +14,10 @@ import { Menu, openMenu } from "./menu.js";
 
 const own = name => `mods/toolwindow-devices/${name}.svg`;
 const SPINNER = "mods/workspace-chrome/spinner.svg";
-// Pictures live beside this mod, not in it: saving here would reload it. Herdr shows a
-// saved picture again by itself, and only keeps the last one in memory.
-const FILE = name => `mods/toolwindow-devices-screen/${name}.png`;
-// One black pixel. A picture is never deleted, since Herdr can miss a file that comes
-// back, but overwritten with this: what was on a phone's screen doesn't stay on disk.
-const BLANK = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96, 0, 0, 0, 4, 0, 1, 246, 23, 56, 85, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+// Each picture gets a file of its own, away from `mods`: Herdr loads whatever is saved
+// there once more, and meanwhile an older picture shows, which flickers. Loading takes
+// Herdr a moment, and it doesn't say when it's done.
+const FOLDER = "data/toolwindow-devices", LOADED = 600;
 const message = e => String(e?.message ?? e).split("\n")[0].slice(0, 200);
 
 // Whether the layout shows this mod now: a hidden panel needs no pictures.
@@ -35,15 +33,14 @@ export default class Devices extends View {
   init(_p, cx) {
     const p = props();
     if (p?.view === "menu") { this.menu = new Menu(p.request, cx); return; }
-    // Eight in turn: when pictures come fast, several can be loading at the same moment.
-    this.files = [0, 1, 2, 3, 4, 5, 6, 7].map(i => FILE(`${p?.overlay ? "o" : "s"}${i}`));
+    this.mark = p?.overlay ? "o" : "s"; this.layers = []; // { file, at }: the newest pictures, oldest first
     this.sdk = undefined; this.avds = []; this.devices = []; this.emulators = []; this.facts = new Map();
     this.jobs = new Map(); this.closed = new Set(); this.selected = null; this.down = true; this.typed = "";
     this.handle = cx.focus_handle();
     if (checking()) return;
     this.io = { home: home().replace(/\\/g, "/"), platform: win()?.platform ?? "windows", exec, readFile: p => fs.readFile(p, "utf8"), readdir: p => fs.readdir(p), exists: p => fs.exists(p) };
     this.adb = new Adb({ connect: (h, p) => net.connect(h, p), start: () => exec(this.sdk.adb, ["start-server"], { timeout: 30000 }) });
-    cx.spawn(async () => { for (const f of this.files) if (!(await fs.exists(`${appHome()}/${f}`))) await fs.writeFile(`${appHome()}/${f}`, BLANK); });
+    this.ready = fs.mkdir(`${appHome()}/${FOLDER}`, { recursive: true }).then(() => this.sweep()).catch(() => {});
     cx.spawn(async cx => {
       this.sdk = await findSdk(this.io).catch(() => null); this.stale = true;
       if (!this.sdk) return;
@@ -120,8 +117,16 @@ export default class Devices extends View {
   follow(cx, shown) {
     const row = shown ? this.current() : null, serial = row?.dev.serial ?? null;
     if ((this.viewing?.serial ?? null) === serial) return;
-    this.viewing?.stop(); this.viewing = null; this.picture = null; this.trouble = null; this.stale = true;
-    if (!serial) { cx.spawn(async () => { await this.blank(); }); return; }
+    // Back from behind another window: the last picture stays until the next one is there.
+    const was = this.viewing?.serial ?? this.last; this.viewing?.stop(); this.viewing = null; this.trouble = null; this.stale = true;
+    if (!serial && !shown && was) {
+      const last = this.last = was, at = this.left = {};
+      cx.timer.after(60000, cx => { if (this.left === at && !this.viewing && this.last === last) { this.last = null; this.clear(cx); } });
+      return;
+    }
+    this.left = this.last = null;
+    if (serial !== was) this.clear(cx);
+    if (!serial) return;
     const port = Number(/^emulator-(\d+)$/.exec(serial)?.[1]) || null;
     const v = this.viewing = { serial, over: false, socket: null, frames: 0, stop() { this.over = true; this.touch?.close(); this.again(); }, again() { try { this.socket?.close(); } catch {} } };
     v.touch = new Touch(this.hands(serial, port), e => { this.trouble = message(e); this.stale = true; });
@@ -145,8 +150,9 @@ export default class Devices extends View {
       }
     });
   }
-  // The size the picture is drawn at, in real pixels: more would only be slower.
-  pixels() { const { width = 480, height = 1000 } = this.room ?? {}, k = Math.min(1, 1100 / Math.max(width, height)); return [Math.max(200, Math.round((width - 30) * k)), Math.max(200, Math.round((height - 30) * k))]; }
+  // The size the picture is drawn at, in real pixels: more would only be slower. Herdr tells
+  // sizes in points, and a Mac's screen has two pixels for each.
+  pixels() { const { width = 480, height = 1000 } = this.room ?? {}, mac = this.io?.platform === "macos", dots = mac ? 2 : 1, k = Math.min(dots, (mac ? 1600 : 1100) / Math.max(width, height)); return [Math.max(200, Math.round((width - 30) * k)), Math.max(200, Math.round((height - 30) * k))]; }
   resized(cx) {
     const at = this.sized = {};
     cx.timer.after(500, () => {
@@ -163,29 +169,27 @@ export default class Devices extends View {
     hands.send = async (...a) => { if (!hands.talk.socket) hands.token = (await fs.readFile(`${this.io.home}/.emulator_console_auth_token`, "utf8").catch(() => "")).trim(); return send(...a); };
     return hands;
   }
-  async blank() { for (const f of this.files) await fs.writeFile(`${appHome()}/${f}`, BLANK).catch(() => {}); }
-  async put(v, { png, width, height, rotation = 0 }, cx) {
-    if (v.over) return;
-    v.at = ((v.at ?? -1) + 1) % this.files.length;
-    const turn = ++v.frames, file = `${appHome()}/${this.files[v.at]}`;
-    await fs.writeFile(file, png);
-    if (v.over) { if (!this.viewing) await fs.writeFile(file, BLANK); return; }
-    this.picture = { at: v.at, width, height, rotation }; this.trouble = null;
-    cx.notify();
-    // All files get the first picture, and the last one before a pause: while Herdr loads one,
-    // another shows, and that should never be the black pixel or something old. Then this one
-    // again with a spare byte, so that it's seen as new, since Herdr can miss a save.
-    const all = async cx => {
-      const last = () => !v.over && v.frames === turn, more = new Uint8Array(png.length + 1); more.set(png);
-      for (const f of this.under(v.at)) { if (!last()) break; await fs.writeFile(`${appHome()}/${f}`, more); await cx.sleep(80); }
-      if (v.over && !this.viewing) await this.blank();
-    };
-    if (turn === 1) for (const f of this.files) if (!v.over) await fs.writeFile(`${appHome()}/${f}`, png);
-    cx.timer.after(300, cx => { if (!v.over && v.frames === turn) cx.spawn(all); });
+  // What was on a phone's screen doesn't stay on disk.
+  async drop(files) { for (const f of files) await fs.unlink(`${appHome()}/${f}`).catch(() => {}); }
+  clear(cx) { const old = this.layers; this.layers = []; this.picture = null; this.stale = true; if (old.length) cx.timer.after(500, cx => { cx.spawn(async () => { await this.drop(old.map(l => l.file)); }); }); }
+  // Left over from before a reload or a restart.
+  async sweep() {
+    const all = await fs.readdir(`${appHome()}/${FOLDER}`).catch(() => []), ours = new RegExp(`^${this.mark}[\\d-].*\\.png$`);
+    await this.drop(all.filter(n => ours.test(n)).map(n => `${FOLDER}/${n}`).filter(f => !this.layers.some(l => l.file === f)));
   }
-
-  // From the oldest picture to the newest, as they lie on each other.
-  under(at = 0) { return [...this.files.slice(at + 1), ...this.files.slice(0, at + 1)]; }
+  async put(v, { png, width, height, rotation = 0 }, cx) {
+    await this.ready;
+    if (v.over) return;
+    const file = `${FOLDER}/${this.mark}-${Date.now().toString(36)}-${++v.frames}.png`;
+    await fs.writeFile(`${appHome()}/${file}`, png);
+    if (v.over) { await this.drop([file]); return; }
+    // The pictures before stay below, down to one that has surely loaded: nothing blinks.
+    const now = Date.now(), old = this.layers.splice(0, Math.max(0, this.layers.findLastIndex(l => now - l.at > LOADED)));
+    this.layers.push({ file, at: now });
+    this.picture = { width, height, rotation }; this.trouble = null;
+    cx.notify();
+    if (old.length) cx.timer.after(500, cx => { cx.spawn(async () => { await this.drop(old.map(l => l.file)); }); });
+  }
 
   // ---- doing things
 
@@ -331,7 +335,6 @@ export default class Devices extends View {
     const p = this.picture, z = settings().zoom || 1, room = this.room ? { w: this.room.width / z - 28, h: this.room.height / z - 28 } : null;
     const k = p && room ? Math.min(room.w / p.width, room.h / p.height) : 0, w = Math.floor((p?.width ?? 0) * k), h = Math.floor((p?.height ?? 0) * k), round = Math.max(6, Math.min(w, h) * 0.09);
     const says = !row ? this.sdk ? this.rows().some(r => r.dev?.state === "unauthorized") ? "Unlock the phone and allow USB debugging to see its screen." : this.starting() ? "Starting…" : this.rows().some(r => r.dev) ? "Click a running device above to show its screen." : "No device is running. Start one above, or attach a phone." : "" : this.trouble && !p ? `No picture: ${this.trouble}` : !p ? "Connecting…" : null;
-    // The picture before stays below, so nothing blinks while the next one loads.
     const layer = f => image(f).absolute().top(0).left(0).size_full().rounded(round);
     return div().id("scr-room").flex_1().min_h(0).w_full().relative().flex().items_center().justify_center().on_size_change((size, cx) => { this.room = size; this.resized(cx); cx.notify(); })
       .child(div().id("scr").relative().flex_none().w(Math.max(1, w)).h(Math.max(1, h)).when(w > 0, e => e.rounded(round))
@@ -339,7 +342,7 @@ export default class Devices extends View {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.handle.focus(); this.press(e); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (this.picture) this.key(4); })
         .on_window_mouse_move(e => this.drag(e)).on_window_mouse_up("left", e => this.lift(e)).on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
-        .children(row ? [div().absolute().top(-5).left(-5).w(w + 10).h(h + 10).rounded(round + 5).bg("#000000").border(1).border_color(t.border), div().absolute().top(0).left(0).size_full().rounded(round).overflow_hidden().children(this.under(p?.at).map(layer))] : []))
+        .children(row ? [div().absolute().top(-5).left(-5).w(w + 10).h(h + 10).rounded(round + 5).bg("#000000").border(1).border_color(t.border), div().absolute().top(0).left(0).size_full().rounded(round).overflow_hidden().children(this.layers.map(l => layer(l.file)))] : []))
       .children(says ? [div().absolute().top(0).left(0).size_full().bg(t.background).p(16).text_color(t.dim).whitespace_normal().child(says)] : [])
       .children(p && this.trouble ? [div().absolute().bottom(4).left(8).right(8).p(6).rounded(5).bg(t.popover).text_size(11).text_color(t.ansi1).truncate().child(this.trouble)] : []);
   }

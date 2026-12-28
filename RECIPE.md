@@ -29,15 +29,15 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - `layouts/toolwindow.json`: Herdr 0.1.21's `main`, with blocks `branch-bar`, `git-dock` and `devices` added, and the `files` and `changes` blocks showing `toolwindow-git`.
 - `mods/toolwindow-git`: every Git, file, diff and editor view. Its `view` prop picks one: `branch`, `dock`, `project` or `commit`; without it, it's the Git panel in a tab. Runs `git`, PowerShell, `cmd` and `sh`, and on a Mac `open` and `trash`.
 - `mods/toolwindow-devices`: the Devices panel. Talks to adb's server on 127.0.0.1:5037, to an emulator's gRPC port for pictures and its console port for touch, and runs `emulator`, `adb`, PowerShell and Explorer.
-- `mods/toolwindow-devices-screen`: an empty view. Its folder holds the device pictures, `s0.png` to `s7.png` (`o0.png` to `o7.png` in an overlay).
 - `mods/toolwindow-tabs`: Herdr's `sheet-tabs` with a Devices button and the command `toolwindow-tabs.devices`.
 - Shipped mods it uses: `sheet-side`, `sheet-pane`, and icons from `workspace-chrome`.
 
 ## Watch out
 
 - `fs.writeFile` ignores where a part of a `Uint8Array` starts: copy with `slice`, not `subarray`, or pictures are saved broken and show black.
-- A changed image is blank while it loads. Rotate through eight files stacked on each other.
-- Device pictures belong in another mod's folder: a write in a mod's own folder reloads it.
+- An image is blank while it loads, and Herdr doesn't say when it's done. Give each picture a new file, stack it on those of the last 0.6 seconds and one older, then delete the rest.
+- Device pictures belong in `data/toolwindow-devices`, not under `mods`: Herdr loads what is saved there a second time, and the older picture that shows meanwhile flickers.
+- Sizes are in points. A Mac's screen has two pixels for each, so ask the emulator for twice as many or the picture is blurry.
 - Reading from a quiet socket gives up after 30 seconds. Treat that as normal and ask again.
 - A click event has no position; use the window's mouse position to place a menu.
 - Android takes 0.7 to 2 seconds for one screenshot, so a phone's picture lags. An emulator's stream reaches about 27 pictures a second.
@@ -46,7 +46,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 
 ## Done when
 
-- `herdr-app check` passes for all four mods.
+- `herdr-app check` passes for all three mods.
 - `layout.switch {name: "toolwindow"}` shows the branch button, the three buttons on the right and, in a Git project, the Git panel with its graph.
 - Double-clicking a file opens the editor in a tab, and double-clicking a changed file opens its diff.
 - A click on an emulator's screen opens the app under it, and the picture never flashes black while dragging.
