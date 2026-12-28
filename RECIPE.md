@@ -1,6 +1,6 @@
 # Toolwindow
 
-Herdr's main window with IDE-style tool windows around the terminals: a branch button at the top left, a full-width Git panel along the bottom, and Files, Changes and Devices on the right. Diffs and files open as tabs in the main area. Inspired by JetBrains IDEs.
+IntelliJ-style tool windows around your terminals in Herdr: a Git branch button at the top left to switch, create and merge branches, a full-width Git panel along the bottom, and Files, Changes and Android Devices on the right. Diffs and files open as tabs in the main area.
 
 ![Toolwindow](preview.png)
 

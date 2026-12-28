@@ -1,12 +1,12 @@
 # Toolwindow
 
-A [Herdr](https://herdr.dev) layout that puts IDE-style tool windows around your terminals and agents. Inspired by JetBrains IDEs.
+A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around your terminals and agents: a Git branch button on top, a Git panel along the bottom, and Files, Changes and Android Devices on the right.
 
 ![Toolwindow](preview.png)
 
 ## What you get
 
-- **Branch button** (top left): search, switch, create, merge and update branches
+- **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
 - **Files** (right): project tree with colored file icons
