@@ -1,0 +1,5 @@
+# Pictures of your device screens: never upload these
+mods/toolwindow-devices-screen/*.png
+# Herdr writes these itself
+*.d.ts
+jsconfig.json
