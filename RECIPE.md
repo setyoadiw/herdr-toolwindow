@@ -27,7 +27,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 ## Built from
 
 - `layouts/toolwindow.json`: Herdr 0.1.21's `main`, with blocks `branch-bar`, `git-dock` and `devices` added, and the `files` and `changes` blocks showing `toolwindow-git`.
-- `mods/toolwindow-git`: every Git, file, diff and editor view. Its `view` prop picks one: `branch`, `dock`, `project` or `commit`; without it, it's the Git panel in a tab. Runs `git`, PowerShell, `cmd` and `sh`.
+- `mods/toolwindow-git`: every Git, file, diff and editor view. Its `view` prop picks one: `branch`, `dock`, `project` or `commit`; without it, it's the Git panel in a tab. Runs `git`, PowerShell, `cmd` and `sh`, and on a Mac `open` and `trash`.
 - `mods/toolwindow-devices`: the Devices panel. Talks to adb's server on 127.0.0.1:5037, to an emulator's gRPC port for pictures and its console port for touch, and runs `emulator`, `adb`, PowerShell and Explorer.
 - `mods/toolwindow-devices-screen`: an empty view. Its folder holds the device pictures, `s0.png` to `s7.png` (`o0.png` to `o7.png` in an overlay).
 - `mods/toolwindow-tabs`: Herdr's `sheet-tabs` with a Devices button and the command `toolwindow-tabs.devices`.
@@ -41,7 +41,8 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - Reading from a quiet socket gives up after 30 seconds. Treat that as normal and ask again.
 - A click event has no position; use the window's mouse position to place a menu.
 - Android takes 0.7 to 2 seconds for one screenshot, so a phone's picture lags. An emulator's stream reaches about 27 pictures a second.
-- Tested on Windows 11 only, and not with a real phone. The editor works on Windows only.
+- Herdr's `writeTextFile` replaces read-only files on a Mac without a word: the editor checks first.
+- Tested on Windows 11, partly on macOS 26, and not with a real phone. The editor works on Windows and macOS only.
 
 ## Done when
 

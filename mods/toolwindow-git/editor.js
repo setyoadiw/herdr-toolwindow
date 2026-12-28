@@ -1,4 +1,4 @@
-// A file in a tab of the main area, to edit. It is saved with Ctrl+S and, as in
+// A file in a tab of the main area, to edit. It is saved with Ctrl+S (Cmd+S on a Mac) and, as in
 // JetBrains, by itself: on leaving the tab or Herdr, after a pause, and on closing.
 // Nothing is written over a change someone else made meanwhile, such as an agent's.
 import { div, svg } from "gpui-kit";
@@ -20,7 +20,8 @@ const FELT = 120, BIG_PAGE = 50000;
 // Files with a preview, and how they open: "editor", "both" or "preview".
 const MARKDOWN = /\.(md|mdx|markdown)$/i, MODES = [["editor", "Editor"], ["both", "Editor and Preview"], ["preview", "Preview"]];
 const lastMode = () => { const m = kept("edit-mode"); return MODES.some(([id]) => id === m) ? m : "both"; };
-export const canEdit = on => win()?.platform === "windows" && !on && !settings()?.wsl;
+export const onMac = () => win()?.platform === "macos";
+export const canEdit = on => !on && (onMac() || (win()?.platform === "windows" && !settings()?.wsl));
 
 // place: { cwd, on, root }. line: where to put the cursor.
 export function openEditor(place, path, line) {
@@ -93,6 +94,7 @@ export class EditTab {
     const path = this.path;
     cx.spawn(async cx => {
       let raw = null, error = null;
+      if (!this.code) await this.guard(path);
       try { raw = await readTextFile(this.path); if (raw?.includes("\0")) error = "This is a binary file"; }
       catch { error = "This file can't be edited here: it is binary, larger than 1 MB, or can't be read"; }
       this.reading = false;
@@ -217,6 +219,13 @@ export class EditTab {
   // Deleted while nothing was typed: there's nothing of the person's to keep.
   gone() { this.idle = true; this.raw = null; this.theirs = null; this.dirty = true; this.typed = Date.now(); this.stale = true; }
 
+  // On a Mac, Herdr replaces a read-only file without a word: leave those alone.
+  async guard(path) {
+    if (!onMac()) return;
+    const r = await exec("sh", ["-c", '[ ! -e "$1" ] || [ -w "$1" ]', "sh", path]).catch(() => null);
+    if (r && this.path === path) this.locked = r.code !== 0;
+  }
+
   // Writes only if the file is still what was read. Conflicts wait for an answer.
   async write() {
     while (this.saving) await this.saving;
@@ -227,6 +236,9 @@ export class EditTab {
   }
   async put() {
     const text = this.text(), raw = this.raw, path = this.path, next = this.next = raw === null ? text : encode(text, raw);
+    if (raw !== null) await this.guard(path);
+    if (this.closed || !this.code) return;
+    if (this.locked) { this.failed = "Not saved: this file is read-only"; this.typed = Date.now(); return; }
     try { await writeTextFile(path, next, raw); } catch (e) {
       const now = await readTextFile(path).catch(() => undefined);
       if (this.closed || !this.code) return;
@@ -256,7 +268,7 @@ export class EditTab {
     if (code && this.dirty && !this.idle) {
       const text = this.text(), raw = this.raw, put = from => writeTextFile(path, from === null ? text : encode(text, from), from);
       let done = false;
-      if (this.theirs === undefined) done = await put(raw).then(() => true, () => this.next !== undefined && this.next !== raw ? put(this.next).then(() => true, () => false) : false);
+      if (this.theirs === undefined && !this.locked) done = await put(raw).then(() => true, () => this.next !== undefined && this.next !== raw ? put(this.next).then(() => true, () => false) : false);
       if (done) this.forget(); else notify({ title: path.split("/").pop(), body: "Not saved. Your text is kept and comes back when you open the file again.", level: "warning" });
     }
     this.code = null; code?.release();
@@ -264,7 +276,7 @@ export class EditTab {
 
   onKey(e, cx) {
     const m = e.modifiers;
-    if (!(m.control && !m.alt && !m.shift && e.key === "s")) return;
+    if (!((onMac() ? m.platform || m.control : m.control) && !m.alt && !m.shift && e.key === "s")) return;
     this.save(cx); cx.stop_propagation(); cx.notify();
   }
 
@@ -288,11 +300,11 @@ export class EditTab {
         .child(fileIcon(file.slice(cut))).child(div().flex_none().font_medium().child(file.slice(cut))).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(file.slice(0, Math.max(0, cut - 1))))
         .child(div().flex_none().max_w(360).truncate().mr(4).text_color(this.failed ? t.ansi1 : t.dim).child(state))
         .children(!this.heavy || !this.code ? [] : [tool("edit-colors", own("colors"), this.colors ? "Turn Colors Off: typing in this large file is slow with them" : "Turn Colors On: this file is large, so typing will be slow", true, cx => this.setColors(!this.colors, cx)).when(this.colors, e => e.bg(t.selected))])
-        .child(tool("edit-save", own("get"), "Save (Ctrl+S)", Boolean(this.code) && this.dirty, cx => this.save(cx)))
+        .child(tool("edit-save", own("get"), `Save (${onMac() ? "Cmd" : "Ctrl"}+S)`, Boolean(this.code) && this.dirty, cx => this.save(cx)))
         .child(tool("edit-diff", own("compare"), "Show Diff", Boolean(this.code) && Boolean(this.showDiff), cx => { cx.spawn(async cx => { await this.write(); this.showDiff(store.tabs[this.key]?.target ?? this.target, cx); }); }))
         .child(tool("edit-idea", own("push"), "Open in IntelliJ IDEA", Boolean(this.path) && canEdit(this.target?.on), cx => cx.spawn(async () => {
           await this.write();
-          try { await new Files({ exec, windows: true }, null).idea(this.path); } catch (e) { this.failed = String(e?.message ?? e); this.stale = true; }
+          try { await new Files({ exec, windows: !onMac(), mac: onMac() }, null).idea(this.path); } catch (e) { this.failed = String(e?.message ?? e); this.stale = true; }
         })))
         .children(!MARKDOWN.test(file) ? [] : [div().w(1).h(18).mx(2).flex_none().bg(t.border), ...MODES.map(([id, tip]) => div().id(`edit-view-${id}`).p(5).flex_none().rounded(5).tooltip(tip).cursor_pointer()
           .when(this.mode === id, e => e.bg(t.selected)).when(this.mode !== id, e => e.hover(s => s.bg(t.hover))).on_click((_e, cx) => this.setMode(id, cx)).child(svg(own(`view-${id}`)).size(14).text_color(this.mode === id ? t.foreground : t.muted)))]))
