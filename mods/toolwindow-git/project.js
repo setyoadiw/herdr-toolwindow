@@ -8,7 +8,7 @@ import { icon, own, fileIcon, folderIcon, menuView, findNode } from "./ui.js";
 import { location } from "./commit.js";
 import { openDialog } from "./dialog.js";
 import { showDiff as openDiff, workFiles } from "./diff.js";
-import { canEdit, openEditor, saveEditors } from "./editor.js";
+import { canEdit, onMac, openEditor, saveEditors } from "./editor.js";
 import { moveTabs } from "./tabs.js";
 import { Files, PER_FOLDER, parseMarks } from "./files.js";
 
@@ -64,7 +64,8 @@ export class ProjectPanel {
   }
 
   full(path) { return path ? `${this.root.replace(/\/$/, "")}/${path}` : this.root; }
-  local() { return !this.on && win()?.platform === "windows" && !settings()?.wsl; }
+  local() { return canEdit(this.on); }
+  native(path) { return this.local() && !onMac() ? path.replace(/\//g, "\\") : path; }
 
   // ---- loading
 
@@ -81,7 +82,7 @@ export class ProjectPanel {
           if (!current()) return;
           this.repo = Boolean(top?.root); this.on = at.on;
           this.root = this.repo ? top.root : at.cwd.replace(/\\/g, "/");
-          this.disk = new Files({ exec, windows: win()?.platform === "windows" && !at.on && !settings()?.wsl }, at.on);
+          this.disk = new Files({ exec, windows: win()?.platform === "windows" && !at.on && !settings()?.wsl, mac: onMac() && !at.on }, at.on);
           const { file, ...was } = this.saved.get(this.id()) ?? {};
           Object.assign(this, was);
           if (file) this.open(file, cx);
@@ -183,7 +184,7 @@ export class ProjectPanel {
         if (open) walk(path, depth + 1, off);
       }
       if (here?.more) out.push({ path: `${at}\0more`, name: `… only the first ${PER_FOLDER} are shown`, depth, info: true });
-      if (here?.denied) out.push({ path: `${at}\0denied`, name: "Windows does not let you open this folder", depth, info: true });
+      if (here?.denied) out.push({ path: `${at}\0denied`, name: `${onMac() ? "macOS" : "Windows"} does not let you open this folder`, depth, info: true });
     };
     walk("", 1, false);
     return out;
@@ -281,8 +282,11 @@ export class ProjectPanel {
   problem(name, dir, from) {
     if (from !== undefined && /[\\/]/.test(name)) return "A name can't contain a slash";
     const parts = name.split(/[\\/]/);
+    if (onMac()) { if (parts.some(p => !p || p === "." || p === ".." || /[\x00-\x1f]/.test(p))) return "macOS doesn't allow this name"; }
+    else {
     if (parts.some(p => !p || p === "." || p === ".." || /[<>:"|?*\x00-\x1f]/.test(p) || /[. ]$/.test(p))) return "Windows doesn't allow this name";
     if (parts.some(p => /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p))) return "Windows keeps this name for itself";
+    }
     const taken = this.entries.get(dir)?.entries.find(e => e.name.toLowerCase() === name.toLowerCase());
     return taken && taken.name !== from ? `${taken.name} already exists` : null;
   }
@@ -313,7 +317,7 @@ export class ProjectPanel {
       }, cx); } }, cx);
   }
   remove(row, cx) {
-    openDialog(this, { title: `Delete ${row.name}?`, icon: icon("x"), text: row.dir ? "The folder and everything in it goes to the Recycle Bin." : "The file goes to the Recycle Bin.", list: [row.path], button: "Delete",
+    openDialog(this, { title: `Delete ${row.name}?`, icon: icon("x"), text: `${row.dir ? "The folder and everything in it" : "The file"} goes to the ${onMac() ? "Trash" : "Recycle Bin"}.`, list: [row.path], button: "Delete",
       go: (_n, _c, cx) => this.change(async (_cx, still) => {
         await this.disk.recycle(this.full(row.path));
         if (!still()) return;
@@ -328,14 +332,15 @@ export class ProjectPanel {
   spot() { const row = this.rows().find(r => r.path === this.selected); return !row || row.info ? "" : row.dir ? row.path : parent(row.path); }
   newMenu(dir) { return [["New File…", cx => this.create(dir, false, cx), this.local()], ["New Directory…", cx => this.create(dir, true, cx), this.local()]]; }
   rowMenu(row) {
-    const here = this.local(), full = this.full(row.path), native = here ? full.replace(/\//g, "\\") : full, gone = row.mark === "D";
+    const here = this.local(), full = this.full(row.path), native = this.native(full), gone = row.mark === "D";
     return [
       ...this.newMenu(row.dir ? row.path : parent(row.path)), null,
       ...(row.dir ? [] : [["Edit Source", () => this.edit(row.path), here && !gone], ["Open Preview", cx => this.open(row.path, cx), !gone]]),
       ...(row.mark ? [["Show Diff", cx => this.diff(row.path, cx)]] : []),
       ["Open in IntelliJ IDEA", cx => this.later(() => this.disk.idea(full), cx), here && !gone],
-      ["Show in Explorer", cx => this.later(() => this.disk.explorer(full), cx), here && !gone],
-      ["Open in Terminal", () => run("tab.new", { folder: row.dir ? native : here ? this.full(parent(row.path)).replace(/\//g, "\\") : this.full(parent(row.path)) }), !this.on], null,
+      ...(onMac() ? [["Open in Android Studio", cx => this.later(() => this.disk.studio(full), cx), here && !gone]] : []),
+      [onMac() ? "Show in Finder" : "Show in Explorer", cx => this.later(() => this.disk.explorer(full), cx), here && !gone],
+      ["Open in Terminal", () => run("tab.new", { folder: row.dir ? native : this.native(this.full(parent(row.path))) }), !this.on], null,
       ["Copy Path", cx => this.copy(native, cx)], ["Copy Relative Path", cx => this.copy(row.path || ".", cx)],
       ...(row.path ? [null, ["Rename…", cx => this.rename(row, cx), here && !gone], ["Delete…", cx => this.remove(row, cx), here && !gone]] : []),
     ];
@@ -351,7 +356,7 @@ export class ProjectPanel {
     else if (e.key === "left" && row) { if (row.dir && row.open) this.toggle(row, cx); else if (row.path) this.go(parent(row.path)); }
     else if (e.key === "enter" && row) { if (row.dir) this.toggle(row, cx); else this.show(row, cx); }
     else if (e.key === "f4" && row && !row.dir) this.show(row, cx);
-    else if (e.key === "delete" && row?.path && this.local() && row.mark !== "D") this.remove(row, cx);
+    else if ((e.key === "delete" || (onMac() && e.key === "backspace")) && row?.path && this.local() && row.mark !== "D") this.remove(row, cx);
     else if (e.key_char && e.key_char.length === 1 && e.key_char > " ") {
       // Typing jumps to the next name with those letters, as in the IDE.
       const now = Date.now();
@@ -418,7 +423,7 @@ export class ProjectPanel {
       .child(div().size(14).flex_none().flex().items_center().justify_center().when(r.dir, e => e.child(svg(icon(r.open ? "chevron-down" : "chevron-right")).size(12).text_color(t.muted))))
       .child(r.dir ? folderIcon(!r.path) : fileIcon(r.name))
       .child(div().min_w(0).when(!r.path, e => e.flex_none().max_w(this.size.width * 0.6).font_semibold()).truncate().text_color(tone).when(r.mark === "D", e => e.line_through()).child(r.name))
-      .when(!r.path, e => e.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.local() ? this.root.replace(/\//g, "\\") : this.root)));
+      .when(!r.path, e => e.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.native(this.root))));
   }
 
   render(cx) {

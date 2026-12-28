@@ -30,11 +30,11 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 These mods are not passive decoration. They:
 
 - run `git` in your projects, including commands that change things (commit, push, rebase, reset, delete branch) when you choose them
-- run PowerShell, `cmd`, Explorer, `sh`, `mkdir` and `rm`, and the Android SDK's `adb` and `emulator`
+- run PowerShell, `cmd`, Explorer, `sh`, `mkdir` and `rm` (on a Mac also `mv`, `open` and `trash`), and the Android SDK's `adb` and `emulator`
 - read and write files in your projects (editor, shelf) and save device screenshots to your Pictures folder
 - connect to `adb` and running emulators on this computer. The mods themselves contact no other server; `git` uses your remotes
 
-Tested on Windows 11 with Herdr 0.1.21. macOS and Linux are not tested, and the editor works on Windows only.
+Tested on Windows 11 with Herdr 0.1.21. On macOS 26 the panels show, and the editor and the file actions are partly tested; commit, push, shelves and device control are not. Deleting files from the Files panel needs macOS 15 or newer. Linux is not tested, and the editor doesn't work there.
 The Devices panel is tested with emulators, not yet with a real phone. A phone's picture will lag: Android takes about a second for each screenshot.
 
 You need Git. The Devices panel also needs the Android SDK.
@@ -49,7 +49,16 @@ cd herdr-toolwindow
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`Ctrl+Shift+L` switches between layouts. Your other layouts stay as they are.
+On a Mac, in Terminal:
+
+```sh
+git clone https://github.com/setyoadiw/herdr-toolwindow.git
+cd herdr-toolwindow
+cp -R mods/toolwindow-* ~/.config/herdr-app/mods/
+cp layouts/toolwindow.* ~/.config/herdr-app/layouts/
+```
+
+`Ctrl+Shift+L` (`Cmd+Shift+L` on a Mac) switches between layouts. Your other layouts stay as they are.
 
 To remove it, switch to another layout, then delete `layouts/toolwindow.json` and the `mods/toolwindow-*` folders from `~/.config/herdr-app`.
 
