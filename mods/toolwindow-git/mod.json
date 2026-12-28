@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Git",
+  "focusable": true,
+  "palette": [
+    { "title": "Git panel: show or hide below", "command": "layout.toggle", "args": { "id": "git-dock" }, "words": "git log graph branches commit history ide vcs" },
+    { "title": "Git panel: open in a new tab", "command": "tab.new", "args": { "mod": "toolwindow-git", "name": "Git" }, "words": "git log graph branches commit history ide vcs" }
+  ]
+}
