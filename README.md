@@ -1,0 +1,56 @@
+# Toolwindow
+
+A [Herdr](https://herdr.dev) layout that puts IDE-style tool windows around your terminals and agents. Inspired by JetBrains IDEs.
+
+![Toolwindow](preview.png)
+
+## What you get
+
+- **Branch button** (top left): search, switch, create, merge and update branches
+- **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
+- **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
+- **Files** (right): project tree with colored file icons
+- **Diffs and editor** (main area): side by side or unified diffs, and an editor with preview that saves by itself
+- **Devices** (right): start, stop and control Android emulators and phones
+
+### Git panel, diff and files
+
+![The Git panel along the bottom, with a side by side diff above it and the project tree on the right](images/git.png)
+
+### Devices panel with a running emulator
+
+![The Devices panel on the right, showing a running Android emulator beside a diff](images/devices.png)
+
+## Before you install
+
+These mods are not passive decoration. They:
+
+- run `git` in your projects, including commands that change things (commit, push, rebase, reset, delete branch) when you choose them
+- run PowerShell, `cmd`, Explorer, `sh`, `mkdir` and `rm`, and the Android SDK's `adb` and `emulator`
+- read and write files in your projects (editor, shelf) and save device screenshots to your Pictures folder
+- connect to `adb` and running emulators on this computer. The mods themselves contact no other server; `git` uses your remotes
+
+Tested on Windows 11 with Herdr 0.1.21. macOS and Linux are not tested, and the editor works on Windows only.
+The Devices panel is tested with emulators, not yet with a real phone. A phone's picture will lag: Android takes about a second for each screenshot.
+
+You need Git. The Devices panel also needs the Android SDK.
+
+## Install
+
+Open Herdr once, then in PowerShell:
+
+```powershell
+git clone https://github.com/setyoadiw/herdr-toolwindow.git
+cd herdr-toolwindow
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+`Ctrl+Shift+L` switches between layouts. Your other layouts stay as they are.
+
+To remove it, switch to another layout, then delete `layouts/toolwindow.json` and the `mods/toolwindow-*` folders from `~/.config/herdr-app`.
+
+## License
+
+[Apache License 2.0](LICENSE). It includes work from Herdr, IntelliJ IDEA Community, Lucide and Simple Icons: see [NOTICE](NOTICE).
+
+Not affiliated with or endorsed by JetBrains, Google or Herdr.
