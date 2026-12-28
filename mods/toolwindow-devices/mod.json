@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Devices",
+  "focusable": true,
+  "palette": [
+    { "title": "Devices: show or hide on the right", "command": "toolwindow-tabs.devices", "words": "android emulator device manager running devices adb usb phone avd" }
+  ]
+}

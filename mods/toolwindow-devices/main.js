@@ -1,0 +1,351 @@
+// Android devices like JetBrains' Device Manager and Running Devices: the virtual
+// devices of this computer and phones attached to it, and the screen of a running one.
+// adb.js asks adb, sdk.js finds, starts and stops, grpc.js gets an emulator's live screen.
+import { View, div, svg, image } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { exec, home, appHome, props, run, notify, theme, settings, layout, checking, closeOverlay, nextCommand, window as win } from "herdr";
+import net from "net";
+import * as fs from "fs/promises";
+import { Adb, FACTS, parseFacts, fromPicture, keyCode, typeText } from "./adb.js";
+import { Touch, Shell, Console, upright } from "./touch.js";
+import { findSdk, listAvds, runningEmulators, startAvd, androidOf, apiOf } from "./sdk.js";
+import { stream } from "./grpc.js";
+import { Menu, openMenu } from "./menu.js";
+
+const own = name => `mods/toolwindow-devices/${name}.svg`;
+const SPINNER = "mods/workspace-chrome/spinner.svg";
+// Pictures live beside this mod, not in it: saving here would reload it. Herdr shows a
+// saved picture again by itself, and only keeps the last one in memory.
+const FILE = name => `mods/toolwindow-devices-screen/${name}.png`;
+// One black pixel. A picture is never deleted, since Herdr can miss a file that comes
+// back, but overwritten with this: what was on a phone's screen doesn't stay on disk.
+const BLANK = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96, 0, 0, 0, 4, 0, 1, 246, 23, 56, 85, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+const message = e => String(e?.message ?? e).split("\n")[0].slice(0, 200);
+
+// Whether the layout shows this mod now: a hidden panel needs no pictures.
+function inLayout(node) {
+  if (!node || node.hidden) return false;
+  if (node.content?.mod === "toolwindow-devices") return true;
+  const all = node.children ?? [];
+  return (node.type === "stack" ? all.filter((c, i) => c.id === node.active || i === node.active) : all).some(inLayout);
+}
+
+export default class Devices extends View {
+  close() { this.menu ? this.menu.close() : this.viewing?.stop(); }
+  init(_p, cx) {
+    const p = props();
+    if (p?.view === "menu") { this.menu = new Menu(p.request, cx); return; }
+    // Eight in turn: when pictures come fast, several can be loading at the same moment.
+    this.files = [0, 1, 2, 3, 4, 5, 6, 7].map(i => FILE(`${p?.overlay ? "o" : "s"}${i}`));
+    this.sdk = undefined; this.avds = []; this.devices = []; this.emulators = []; this.facts = new Map();
+    this.jobs = new Map(); this.closed = new Set(); this.selected = null; this.down = true; this.typed = "";
+    this.handle = cx.focus_handle();
+    if (checking()) return;
+    this.io = { home: home().replace(/\\/g, "/"), platform: win()?.platform ?? "windows", exec, readFile: p => fs.readFile(p, "utf8"), readdir: p => fs.readdir(p), exists: p => fs.exists(p) };
+    this.adb = new Adb({ connect: (h, p) => net.connect(h, p), start: () => exec(this.sdk.adb, ["start-server"], { timeout: 30000 }) });
+    cx.spawn(async () => { for (const f of this.files) if (!(await fs.exists(`${appHome()}/${f}`))) await fs.writeFile(`${appHome()}/${f}`, BLANK); });
+    cx.spawn(async cx => {
+      this.sdk = await findSdk(this.io).catch(() => null); this.stale = true;
+      if (!this.sdk) return;
+      this.avds = await listAvds(this.io); this.stale = true;
+      // One open question to adb that is answered whenever a device comes or goes.
+      for (;;) {
+        const asked = Date.now();
+        try { await this.adb.track(list => { this.devices = list; this.error = null; this.look = true; this.stale = true; }, () => false); } catch (e) {
+          // Herdr gives up reading after 30 seconds in which no device came or went: ask again.
+          if (/timed out/i.test(message(e)) && Date.now() - asked > 5000) continue;
+          this.error = message(e);
+        }
+        this.devices = []; this.stale = true;
+        await cx.sleep(5000);
+      }
+    });
+    cx.spawn(async cx => { for (;;) { if (await nextCommand() === "focus") { this.handle.focus(); cx.notify(); } } });
+    cx.timer.every(250, cx => { this.tick(cx); if (this.stale) { this.stale = false; cx.notify(); } });
+  }
+
+  // ---- what there is
+
+  tick(cx) {
+    const shown = win()?.visible !== false && (Boolean(props()?.overlay) || inLayout(layout())), now = Date.now();
+    if (shown && !this.wasShown && this.sdk) cx.spawn(async () => { this.avds = await listAvds(this.io); this.look = true; this.stale = true; });
+    this.wasShown = shown;
+    for (const [id, job] of this.jobs) if (job.error ? now - job.since > 15000 : now - job.since > 120000) { this.jobs.delete(id); this.stale = true; }
+    if (this.sdk && !this.asking && (shown || this.look) && (this.look || ((this.jobs.size || this.devices.some(d => d.state === "device" && !this.facts.get(d.serial)?.booted) || this.devices.some(d => d.state !== "device" && d.port)) && now - (this.asked ?? 0) > 1500))) {
+      this.look = false; this.asking = true; this.asked = now;
+      cx.spawn(async () => { try { await this.ask(); } finally { this.asking = false; } });
+    }
+    this.follow(cx, shown);
+  }
+  async ask() {
+    const before = JSON.stringify([this.emulators, [...this.facts]]);
+    this.emulators = await runningEmulators(this.io);
+    const known = new Set(this.devices.filter(d => d.state === "device").map(d => d.serial));
+    for (const s of [...this.facts.keys()]) if (!known.has(s)) this.facts.delete(s);
+    await Promise.all([...known].filter(s => !this.facts.get(s)?.booted).map(async s => { try { this.facts.set(s, parseFacts(await this.adb.shell(s, FACTS))); } catch {} }));
+    for (const [id, job] of this.jobs) {
+      const row = this.rows().find(r => r.avd?.id === id);
+      if (job.kind === "start" && row?.dev && !job.error) { this.jobs.delete(id); if (!this.userPicked || this.userPicked < job.since) this.selected = row.dev.serial; this.stale = true; }
+      if (job.kind === "stop" && !row?.dev) { this.jobs.delete(id); this.stale = true; }
+    }
+    if (JSON.stringify([this.emulators, [...this.facts]]) !== before) this.stale = true;
+  }
+  emulatorOf(d) { return d?.port ? this.emulators.findLast(e => e.port === d.port) ?? null : null; }
+  // Virtual devices first, running or not, then what else adb knows.
+  starting() { return [...this.jobs.values()].some(j => j.kind === "start" && !j.error); }
+  rows() {
+    const left = new Set(this.devices), rows = this.avds.map(avd => {
+      // Only the emulator itself: the same one reached over the network can't be stopped from here.
+      const dev = this.devices.find(d => d.port && (this.emulatorOf(d)?.id ?? this.facts.get(d.serial)?.avd) === avd.id) ?? null;
+      left.delete(dev);
+      return this.row(avd.id, avd, dev);
+    });
+    // One that was just started is seen before it tells which one it is: its own row says enough.
+    for (const d of left) if (!(d.port && d.state !== "device" && !this.emulatorOf(d) && this.starting())) rows.push(this.row(d.serial, null, d));
+    return this.down ? rows : rows.reverse();
+  }
+  row(key, avd, dev) {
+    const facts = dev && this.facts.get(dev.serial), job = this.jobs.get(avd?.id ?? key), api = facts?.sdk ? facts.sdk + (Number(facts.sdk) >= 36 ? `.${Number(facts.minor) || 0}` : "") : apiOf(avd?.api);
+    const what = [androidOf(facts?.sdk ?? avd?.api, facts?.release), facts?.abi ?? avd?.abi].filter(Boolean).join(" | ");
+    const state = job?.error ? "failed" : job?.kind === "stop" ? "stopping" : !dev ? job ? "starting" : "stopped" : dev.state === "device" ? facts && !facts.booted ? "booting" : "running" : dev.port ? "booting" : dev.state;
+    const says = { failed: job?.error, stopping: "Stopping", starting: "Starting", booting: "Booting", unauthorized: "Not allowed yet: unlock the phone and allow USB debugging", authorizing: "Waiting for permission", offline: "Offline: reconnect it", connecting: "Connecting", "no permissions": "This computer may not use it (USB permissions)" }[state];
+    return { key, avd, dev, facts, state, api, name: avd?.name ?? (facts?.model || dev.model || dev.serial), virtual: Boolean(avd || dev?.port), sub: says ?? (what || (["running", "stopped"].includes(state) ? dev?.serial ?? "" : state)), odd: !["running", "stopped"].includes(state), wait: ["starting", "booting", "stopping", "authorizing", "connecting"].includes(state) };
+  }
+  // Devices with a screen to show.
+  screens() { return this.rows().filter(r => r.dev && !this.closed.has(r.dev.serial) && (r.dev.state === "device" || this.emulatorOf(r.dev)?.grpc)); }
+  current() { const all = this.screens(); return all.find(r => r.dev.serial === this.selected) ?? all[0] ?? null; }
+
+  // ---- the screen
+
+  follow(cx, shown) {
+    const row = shown ? this.current() : null, serial = row?.dev.serial ?? null;
+    if ((this.viewing?.serial ?? null) === serial) return;
+    this.viewing?.stop(); this.viewing = null; this.picture = null; this.trouble = null; this.stale = true;
+    if (!serial) { cx.spawn(async () => { await this.blank(); }); return; }
+    const port = Number(/^emulator-(\d+)$/.exec(serial)?.[1]) || null;
+    const v = this.viewing = { serial, over: false, socket: null, frames: 0, stop() { this.over = true; this.touch?.close(); this.again(); }, again() { try { this.socket?.close(); } catch {} } };
+    v.touch = new Touch(this.hands(serial, port), e => { this.trouble = message(e); this.stale = true; });
+    cx.spawn(async cx => {
+      let refused = 0, waited = 0;
+      while (!v.over) {
+        const emulator = this.emulatorOf({ port });
+        // What it says about itself comes a moment later: the live way is worth that.
+        if (port && !emulator && waited < 12) { waited++; await cx.sleep(150); continue; }
+        try {
+          if (emulator?.grpc && refused < 3) {
+            const [width, height] = v.asked = this.pixels();
+            await stream({ connect: async (h, p) => v.socket = await net.connect(h, p), port: emulator.grpc, token: emulator.token, width, height, stopped: () => v.over || v.asked === null, on: async p => { refused = 0; await this.put(v, p, cx); await cx.sleep(win()?.active === false ? 150 : 15); } });
+          } else await this.put(v, await this.adb.picture(serial), cx), await cx.sleep(win()?.active === false ? 3000 : 100);
+        } catch (e) {
+          if (v.over) return;
+          if (v.asked === null) continue; // another size was wanted
+          refused++; this.trouble = message(e); this.stale = true;
+          await cx.sleep(1500);
+        }
+      }
+    });
+  }
+  // The size the picture is drawn at, in real pixels: more would only be slower.
+  pixels() { const { width = 480, height = 1000 } = this.room ?? {}, k = Math.min(1, 1100 / Math.max(width, height)); return [Math.max(200, Math.round((width - 30) * k)), Math.max(200, Math.round((height - 30) * k))]; }
+  resized(cx) {
+    const at = this.sized = {};
+    cx.timer.after(500, () => {
+      const v = this.viewing, now = this.pixels();
+      if (this.sized !== at || !v?.asked || now.every((n, i) => Math.abs(n - v.asked[i]) < n * 0.12)) return;
+      v.asked = null; v.again();
+    });
+  }
+  hands(serial, port) {
+    const shell = new Shell(() => this.adb.open_shell(serial));
+    if (!port) return shell;
+    const hands = new Console(() => net.connect("127.0.0.1", port), null, shell, p => upright(p, this.picture?.rotation ?? 0, this.size()));
+    const send = hands.send.bind(hands);
+    hands.send = async (...a) => { if (!hands.talk.socket) hands.token = (await fs.readFile(`${this.io.home}/.emulator_console_auth_token`, "utf8").catch(() => "")).trim(); return send(...a); };
+    return hands;
+  }
+  async blank() { for (const f of this.files) await fs.writeFile(`${appHome()}/${f}`, BLANK).catch(() => {}); }
+  async put(v, { png, width, height, rotation = 0 }, cx) {
+    if (v.over) return;
+    v.at = ((v.at ?? -1) + 1) % this.files.length;
+    const turn = ++v.frames, file = `${appHome()}/${this.files[v.at]}`;
+    await fs.writeFile(file, png);
+    if (v.over) { if (!this.viewing) await fs.writeFile(file, BLANK); return; }
+    this.picture = { at: v.at, width, height, rotation }; this.trouble = null;
+    cx.notify();
+    // All files get the first picture, and the last one before a pause: while Herdr loads one,
+    // another shows, and that should never be the black pixel or something old. Then this one
+    // again with a spare byte, so that it's seen as new, since Herdr can miss a save.
+    const all = async cx => {
+      const last = () => !v.over && v.frames === turn, more = new Uint8Array(png.length + 1); more.set(png);
+      for (const f of this.under(v.at)) { if (!last()) break; await fs.writeFile(`${appHome()}/${f}`, more); await cx.sleep(80); }
+      if (v.over && !this.viewing) await this.blank();
+    };
+    if (turn === 1) for (const f of this.files) if (!v.over) await fs.writeFile(`${appHome()}/${f}`, png);
+    cx.timer.after(300, cx => { if (!v.over && v.frames === turn) cx.spawn(all); });
+  }
+
+  // From the oldest picture to the newest, as they lie on each other.
+  under(at = 0) { return [...this.files.slice(at + 1), ...this.files.slice(0, at + 1)]; }
+
+  // ---- doing things
+
+  send(command) { this.viewing?.touch.run(command); }
+  key(code) { this.send(`input keyevent ${code}`); }
+  // The device's size when it's held upright.
+  size() { const f = this.current(); return f?.facts?.size ?? f?.avd?.size ?? [this.picture.width, this.picture.height]; }
+  spot(e) { const b = e.bounds?.size ?? e.bounds, p = e.local_position; return p && b?.width ? { x: p.x / b.width, y: p.y / b.height } : null; }
+  point(spot) { return fromPicture(spot, this.picture, this.size()); }
+  press(e) { this.rest(); const s = this.picture && this.spot(e); this.finger = Boolean(s); if (s) this.viewing?.touch.down(...this.point(s)); }
+  drag(e) {
+    if (!this.finger || !this.picture) return;
+    if (e.pressed_button !== "left") { this.lift(e); return; }
+    const s = this.spot(e); if (s) this.viewing?.touch.move(...this.point(s));
+  }
+  lift(e) {
+    if (!this.finger) return;
+    this.finger = false;
+    const t = this.viewing?.touch, s = this.picture && this.spot(e);
+    if (t?.at) t.up(...(s ? this.point(s) : t.at));
+  }
+  // The wheel is a finger that drags the page along and lets go when the wheel rests.
+  wheel(e, cx) {
+    const s = this.picture && this.spot(e), t = this.viewing?.touch;
+    if (!s || !t || this.finger) return;
+    const by = e.delta_lines ? e.delta_lines.y * 0.05 : e.delta.y / 700;
+    if (!by) return;
+    let r = this.roll;
+    // At the edge the finger is lifted and put down again further back.
+    if (r && (r.y + by < 0.12 || r.y + by > 0.88)) { this.rest(); r = null; }
+    if (!r) { r = this.roll = { x: Math.max(0.05, Math.min(0.95, s.x)), y: by > 0 ? Math.min(0.5, Math.max(0.2, s.y)) : Math.max(0.5, Math.min(0.8, s.y)) }; t.down(...this.point(r)); }
+    // In small steps: one jump would count as a fling.
+    const from = r.y; r.y = Math.max(0.1, Math.min(0.9, r.y + by)); r.last = Date.now();
+    r.steps = [...(r.steps ?? []), ...[1, 2, 3, 4].map(i => from + (r.y - from) * i / 4)];
+    if (r.going) return;
+    r.going = true;
+    cx.spawn(async cx => {
+      while (this.roll === r) {
+        const y = r.steps.shift();
+        if (y !== undefined) t.move(...this.point({ x: r.x, y })); else if (Date.now() - r.last > 140) { this.rest(); return; }
+        await cx.sleep(12);
+      }
+    });
+  }
+  rest() { if (!this.roll) return; this.roll = null; const t = this.viewing?.touch; if (t?.at) t.up(...t.at); }
+  type(e, cx) {
+    const m = e.modifiers;
+    if (!this.viewing || m.control || m.alt || m.platform) return;
+    const flush = () => { const s = this.typed; this.typed = ""; if (s) this.send(typeText(s)); }, code = keyCode(e.key);
+    if (code !== null && e.key !== "space") { flush(); this.key(code); } else {
+      const c = e.key_char ?? (e.key === "space" ? " " : "");
+      if (!/^[\x20-\x7e]$/.test(c)) return;
+      this.typed += c;
+      if (this.typed.length === 1) cx.timer.after(150, flush);
+    }
+    cx.stop_propagation();
+  }
+
+  start(avd, options, cx) {
+    this.jobs.set(avd.id, { kind: "start", since: Date.now() }); this.closed.clear(); this.stale = true;
+    cx.spawn(async () => { try { await startAvd(this.io, this.sdk, avd.id, options); } catch (e) { this.jobs.set(avd.id, { kind: "start", since: Date.now(), error: message(e) }); this.stale = true; } });
+  }
+  stop(row, cx) {
+    const id = row.avd?.id ?? row.key;
+    this.jobs.set(id, { kind: "stop", since: Date.now() }); this.stale = true;
+    cx.spawn(async () => { const r = await exec(this.sdk.adb, ["-s", row.dev.serial, "emu", "kill"]).catch(e => ({ code: 1, stderr: message(e), stdout: "" })); if (r.code !== 0) { this.jobs.set(id, { kind: "stop", since: Date.now(), error: `Couldn't stop it: ${(r.stderr || r.stdout).trim()}` }); this.stale = true; } });
+  }
+  rotate(cx) { const { serial } = this.viewing; cx.spawn(async () => { const r = await exec(this.sdk.adb, ["-s", serial, "emu", "rotate"]).catch(e => ({ code: 1, stderr: message(e) })); if (r.code !== 0) { this.trouble = r.stderr.trim(); this.stale = true; } }); }
+  screenshot(serial, cx) {
+    if (this.saving) return;
+    this.saving = true; this.stale = true;
+    cx.spawn(async () => {
+      try {
+        const { png } = await this.adb.picture(serial), d = new Date(), two = n => String(n).padStart(2, "0"), dir = `${appHome()}/data/devices`;
+        const name = `Screenshot_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.png`;
+        await fs.mkdir(dir, { recursive: true }); await fs.writeFile(`${dir}/${name}`, png);
+        // Herdr only lets mods write in its own folder.
+        const r = this.io.platform === "windows"
+          ? await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='Stop'; $d=[Environment]::GetFolderPath('MyPictures'); Move-Item -LiteralPath '${`${dir}/${name}`.replace(/'/g, "''")}' -Destination $d; Join-Path $d '${name}'`])
+          : await exec("sh", ["-c", 'mkdir -p "$HOME/Pictures" && mv -- "$1" "$HOME/Pictures/" && echo "$HOME/Pictures/$2"', "sh", `${dir}/${name}`, name]);
+        notify({ title: "Screenshot saved", body: r.code === 0 ? r.stdout.trim() : `${dir}/${name}`, level: "info" });
+      } catch (e) { notify({ title: "No screenshot", body: message(e), level: "error" }); } finally { this.saving = false; this.stale = true; }
+    });
+  }
+  pick(row) { if (!row.dev) return; this.closed.delete(row.dev.serial); this.selected = row.dev.serial; this.userPicked = Date.now(); this.stale = true; }
+
+  rowMenu(row, e, cx) {
+    const { avd, dev } = row, up = Boolean(dev), ready = dev?.state === "device", canStart = !up && !row.wait;
+    openMenu([
+      ...(avd ? [["Start", cx => this.start(avd, {}, cx), canStart], ["Start in Its Own Window", cx => this.start(avd, { own: true }, cx), canStart], ["Cold Boot", cx => this.start(avd, { cold: true }, cx), canStart]] : []),
+      ...(row.virtual ? [["Stop", cx => this.stop(row, cx), up], null] : []),
+      ["Show Screen", () => this.pick(row), ready || Boolean(this.emulatorOf(dev)?.grpc)],
+      ["Take Screenshot", cx => this.screenshot(dev.serial, cx), ready],
+      ["Open Shell in a New Tab", () => run("terminal.open", { argv: [this.sdk.adb, "-s", dev.serial, "shell"], place: "tab" }), ready],
+      ...(dev?.wifi ? [["Disconnect", cx => cx.spawn(async () => { await exec(this.sdk.adb, ["disconnect", dev.serial]); }), true]] : []),
+      ...(avd && this.io.platform === "windows" ? [null, ["Show on Disk", cx => cx.spawn(async () => { await exec("explorer.exe", [avd.path.replace(/\//g, "\\")]).catch(() => {}); })]] : []),
+    ], e.position ?? globalThis.window.mouse_position(), cx); // a click doesn't say where it was
+  }
+
+  // ---- drawing
+
+  tool(id, icon, tip, on, go, t) {
+    return div().id(id).p(5).flex_none().rounded(5).tooltip(tip).accessibility_label(tip).when(on, e => e.cursor_pointer().hover(s => s.bg(t.hover)).on_click((ev, cx) => { go(cx, ev); cx.notify(); }))
+      .child(svg(own(icon)).size(15).text_color(on ? t.muted : t.border));
+  }
+  manager(t) {
+    const rows = this.rows(), now = this.current()?.dev.serial, API = 44, TYPE = 58, ACT = 54;
+    const line = r => h_flex().id(`dev-${r.key}`).w_full().min_h(43).flex_none().pl(6).items_center().when(Boolean(r.dev) && r.dev.serial === now, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
+      .on_click((_e, cx) => { this.pick(r); cx.notify(); }).on_mouse_down("right", (e, cx) => { cx.stop_propagation(); this.rowMenu(r, e, cx); })
+      .child(div().w(18).flex_none().children(r.wait ? [svg(SPINNER).size(12).text_color(t.muted).spin(900)] : []))
+      .child(div().relative().w(24).flex_none().child(svg(own(r.virtual ? "virtual" : "phone")).size(16).text_color(t.ansi5)).children(r.dev?.state === "device" ? [div().absolute().right(5).bottom(0).size(5).rounded(3).bg(t.ansi2)] : []))
+      .child(v_flex().id(`name-${r.key}`).tooltip(r.sub ? `${r.name}: ${r.sub}` : r.name).flex_1().min_w(0).py(5).child(div().truncate().child(r.name)).children(r.sub ? [div().text_size(11).when(r.state === "failed" || r.state === "unauthorized", e => e.whitespace_normal()).when(r.state !== "failed" && r.state !== "unauthorized", e => e.truncate()).text_color(r.state === "failed" ? t.ansi1 : r.state === "unauthorized" ? t.ansi3 : t.dim).child(r.sub)] : []))
+      .child(div().w(API).flex_none().pl(6).child(r.api)).child(div().w(TYPE).flex_none().child(r.virtual ? "Virtual" : r.dev?.wifi ? "Wi-Fi" : "Physical"))
+      .child(h_flex().w(ACT).flex_none().gap(4).justify_end().pr(6).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .children(!r.virtual ? [] : r.dev || r.state === "stopping" ? [this.tool(`stop-${r.key}`, "stop", "Stop", Boolean(r.dev) && r.state !== "stopping", cx => { cx.stop_propagation(); this.stop(r, cx); }, t)] : [this.tool(`start-${r.key}`, "play", "Start", !r.wait, cx => { cx.stop_propagation(); this.start(r.avd, {}, cx); }, t)])
+        .child(this.tool(`more-${r.key}`, "more", "More", true, (cx, e) => { cx.stop_propagation(); this.rowMenu(r, e, cx); }, t)));
+    const empty = this.sdk === undefined ? "Looking for the Android SDK…" : this.sdk === null ? "No Android SDK was found. Install it with Android Studio, or set ANDROID_HOME and restart Herdr." : this.error ? `adb doesn't answer: ${this.error}` : "No devices. Make a virtual one in Android Studio's Device Manager, or attach a phone with USB debugging on.";
+    return v_flex().flex_none().max_h("42%").min_h(0)
+      .child(h_flex().h(36).flex_none().px(12).items_center().font_medium().child(div().flex_1().child("Device Manager")).child(this.tool("dev-refresh", "refresh", "Refresh", Boolean(this.sdk), cx => cx.spawn(async () => { this.avds = await listAvds(this.io); this.facts.clear(); this.look = true; this.stale = true; }), t)))
+      .child(h_flex().h(26).flex_none().pl(6).items_center().border_t(1).border_b(1).border_color(t.border).text_color(t.muted)
+        .child(h_flex().id("dev-sort").flex_1().gap(5).pl(20).items_center().cursor_pointer().on_click((_e, cx) => { this.down = !this.down; cx.notify(); }).child(svg(own(this.down ? "up" : "down")).size(11).text_color(t.muted)).child("Name"))
+        .child(div().w(API).flex_none().pl(6).child("API")).child(div().w(TYPE + ACT).flex_none().child("Type")))
+      .child(rows.length ? v_flex().id("dev-rows").min_h(0).overflow_y_scroll().children(rows.map(line)).children(this.error ? [div().p(10).text_color(t.ansi1).child(empty)] : []) : div().p(12).text_color(t.dim).whitespace_normal().child(empty));
+  }
+
+  running(t) {
+    const all = this.screens(), row = this.current(), on = Boolean(row), ready = row?.dev.state === "device", bar = () => div().w(1).h(18).mx(3).flex_none().bg(t.border);
+    const tab = r => { const lit = r === row || r.dev.serial === row?.dev.serial; return h_flex().id(`scr-${r.dev.serial}`).h(26).px(8).gap(6).flex_none().items_center().rounded(5).border(1).border_color(lit ? t.accent : "#00000000").when(lit, e => e.bg(t.accent + "33")).hover(s => s.bg(t.hover)).cursor_pointer()
+      .on_click((_e, cx) => { this.pick(r); cx.notify(); }).child(svg(own(r.virtual ? "virtual" : "phone")).size(14).text_color(t.ansi5)).child(div().max_w(170).truncate().child(`${r.name}${r.api ? ` API ${r.api}` : ""}`))
+      .child(div().id(`scrx-${r.dev.serial}`).rounded(4).tooltip("Hide this screen").hover(s => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.closed.add(r.dev.serial); cx.notify(); }).child(svg("mods/workspace-chrome/x.svg").size(12).text_color(t.dim))); };
+    const press = (id, icon, tip, code) => this.tool(id, icon, tip, ready, () => this.key(code), t);
+    return v_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
+      .child(h_flex().h(38).flex_none().px(6).gap(4).items_center().child(h_flex().id("scr-tabs").flex_1().min_w(0).gap(4).overflow_x_scroll().children(all.length ? all.map(tab) : [div().px(6).font_medium().child("Running Devices")])).child(this.tool("dev-hide", "hide", "Hide", true, () => run("layout.hide", { id: "panel" }), t)))
+      .children(!on ? [] : [h_flex().flex_none().px(6).py(4).gap(2).items_center().flex_wrap().border_t(1).border_b(1).border_color(t.border)
+        .child(press("k-power", "power", "Power", 26)).child(press("k-up", "louder", "Volume Up", 24)).child(press("k-down", "quieter", "Volume Down", 25))
+        .children(row.dev.port ? [bar(), this.tool("k-rotate", "rotate", "Rotate", ready, cx => this.rotate(cx), t)] : [])
+        .child(bar()).child(press("k-back", "back", "Back", 4)).child(press("k-home", "home", "Home", 3)).child(press("k-over", "overview", "Overview", 187))
+        .child(bar()).child(this.tool("k-shot", "camera", "Take Screenshot (saved in Pictures)", ready && !this.saving, cx => this.screenshot(row.dev.serial, cx), t)).child(this.tool("k-more", "more", "More", true, (cx, e) => this.rowMenu(row, e, cx), t))])
+      .child(this.screen(row, t));
+  }
+  screen(row, t) {
+    const p = this.picture, z = settings().zoom || 1, room = this.room ? { w: this.room.width / z - 28, h: this.room.height / z - 28 } : null;
+    const k = p && room ? Math.min(room.w / p.width, room.h / p.height) : 0, w = Math.floor((p?.width ?? 0) * k), h = Math.floor((p?.height ?? 0) * k), round = Math.max(6, Math.min(w, h) * 0.09);
+    const says = !row ? this.sdk ? this.rows().some(r => r.dev?.state === "unauthorized") ? "Unlock the phone and allow USB debugging to see its screen." : this.starting() ? "Starting…" : this.rows().some(r => r.dev) ? "Click a running device above to show its screen." : "No device is running. Start one above, or attach a phone." : "" : this.trouble && !p ? `No picture: ${this.trouble}` : !p ? "Connecting…" : null;
+    // The picture before stays below, so nothing blinks while the next one loads.
+    const layer = f => image(f).absolute().top(0).left(0).size_full().rounded(round);
+    return div().id("scr-room").flex_1().min_h(0).w_full().relative().flex().items_center().justify_center().on_size_change((size, cx) => { this.room = size; this.resized(cx); cx.notify(); })
+      .child(div().id("scr").relative().flex_none().w(Math.max(1, w)).h(Math.max(1, h)).when(w > 0, e => e.rounded(round))
+        .track_focus(this.handle).on_key_down((e, cx) => this.type(e, cx))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.handle.focus(); this.press(e); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (this.picture) this.key(4); })
+        .on_window_mouse_move(e => this.drag(e)).on_window_mouse_up("left", e => this.lift(e)).on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
+        .children(row ? [div().absolute().top(-5).left(-5).w(w + 10).h(h + 10).rounded(round + 5).bg("#000000").border(1).border_color(t.border), div().absolute().top(0).left(0).size_full().rounded(round).overflow_hidden().children(this.under(p?.at).map(layer))] : []))
+      .children(says ? [div().absolute().top(0).left(0).size_full().bg(t.background).p(16).text_color(t.dim).whitespace_normal().child(says)] : [])
+      .children(p && this.trouble ? [div().absolute().bottom(4).left(8).right(8).p(6).rounded(5).bg(t.popover).text_size(11).text_color(t.ansi1).truncate().child(this.trouble)] : []);
+  }
+
+  render() {
+    if (this.menu) return this.menu.render();
+    const t = theme();
+    return v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12.8).child(this.manager(t)).child(this.running(t));
+  }
+}
