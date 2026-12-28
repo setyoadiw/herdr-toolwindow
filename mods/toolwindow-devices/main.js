@@ -281,6 +281,7 @@ export default class Devices extends View {
       ["Take Screenshot", cx => this.screenshot(dev.serial, cx), ready],
       ["Open Shell in a New Tab", () => run("terminal.open", { argv: [this.sdk.adb, "-s", dev.serial, "shell"], place: "tab" }), ready],
       ...(dev?.wifi ? [["Disconnect", cx => cx.spawn(async () => { await exec(this.sdk.adb, ["disconnect", dev.serial]); }), true]] : []),
+      ...(avd && this.io.platform === "macos" ? [null, ["Show in Finder", cx => cx.spawn(async () => { await exec("open", ["-R", avd.path]).catch(() => {}); })]] : []),
       ...(avd && this.io.platform === "windows" ? [null, ["Show on Disk", cx => cx.spawn(async () => { await exec("explorer.exe", [avd.path.replace(/\//g, "\\")]).catch(() => {}); })]] : []),
     ], e.position ?? globalThis.window.mouse_position(), cx); // a click doesn't say where it was
   }

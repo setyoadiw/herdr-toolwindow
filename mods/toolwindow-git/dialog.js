@@ -66,7 +66,7 @@ export class Dialog {
     if (!spec) return div().p(12).bg(t.popover).text_color(t.dim).child("Open this from the Git panel");
     const name = this.name(), problem = name ? spec.problem?.(name, this.checks) : null, warning = (name || !spec.label) && !problem ? spec.warning?.(name, this.checks) : null;
     const message = this.tried || !spec.label ? problem ?? warning : null;
-    return v_flex().w_full().track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "enter" && (!spec.label || (spec.area && e.modifiers.control))) { this.submit(cx); cx.stop_propagation(); } }).p(14).gap(12).bg(t.popover).text_color(t.foreground).text_size(12.8)
+    return v_flex().w_full().track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "enter" && (!spec.label || (spec.area && (e.modifiers.control || e.modifiers.platform)))) { this.submit(cx); cx.stop_propagation(); } }).p(14).gap(12).bg(t.popover).text_color(t.foreground).text_size(12.8)
       .child(h_flex().items_center().gap(8)
         .child(svg(spec.icon ?? icon("git-branch")).size(14).flex_none().text_color(t.accent))
         .child(div().flex_1().min_w(0).truncate().font_semibold().child(spec.title))
