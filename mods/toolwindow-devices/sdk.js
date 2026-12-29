@@ -45,7 +45,7 @@ export async function runningEmulators(io) {
 }
 
 // As Android Studio starts them, but one keeps running while nothing looks at its screen.
-export const startArgs = (id, { own = false, cold = false } = {}) => ["-avd", id, "-netdelay", "none", "-netspeed", "full", ...(own ? [] : ["-qt-hide-window"]), "-grpc-use-token", ...(cold ? ["-no-snapshot-load"] : [])];
+export const startArgs = (id, { own = false, cold = false, wipe = false } = {}) => ["-avd", id, "-netdelay", "none", "-netspeed", "full", ...(own ? [] : ["-qt-hide-window"]), "-grpc-use-token", ...(cold ? ["-no-snapshot-load"] : []), ...(wipe ? ["-wipe-data"] : [])];
 export async function startAvd(io, sdk, id, options) {
   if (!/^[\w.() -]+$/.test(id)) throw new Error("This device's name can't be used here");
   const args = startArgs(id, options), q = s => `'${s.replace(/'/g, "''")}'`;

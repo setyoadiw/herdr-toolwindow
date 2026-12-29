@@ -3,7 +3,7 @@
 // adb.js asks adb, sdk.js finds, starts and stops, grpc.js gets an emulator's live screen.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, home, appHome, props, run, notify, theme, settings, layout, checking, closeOverlay, nextCommand, window as win } from "herdr";
+import { exec, home, appHome, props, run, notify, theme, settings, layout, checking, closeOverlay, openOverlay, nextCommand, window as win } from "herdr";
 import net from "net";
 import * as fs from "fs/promises";
 import { Adb, FACTS, parseFacts, fromPicture, keyCode, typeText } from "./adb.js";
@@ -57,7 +57,7 @@ export default class Devices extends View {
         await cx.sleep(5000);
       }
     });
-    cx.spawn(async cx => { for (;;) { if (await nextCommand() === "focus") { this.handle.focus(); cx.notify(); } } });
+    cx.spawn(async cx => { for (;;) { const c = await nextCommand(); if (c === "focus") { this.handle.focus(); cx.notify(); } else if (c === "wipe") this.wipe(cx); } });
     cx.timer.every(250, cx => { this.tick(cx); if (this.stale) { this.stale = false; cx.notify(); } });
   }
 
@@ -254,6 +254,18 @@ export default class Devices extends View {
     this.jobs.set(avd.id, { kind: "start", since: Date.now() }); this.closed.clear(); this.stale = true;
     cx.spawn(async () => { try { await startAvd(this.io, this.sdk, avd.id, options); } catch (e) { this.jobs.set(avd.id, { kind: "start", since: Date.now(), error: message(e) }); this.stale = true; } });
   }
+  // Asks first. The answer comes back as this mod's "wipe" command, to every copy: only the one that asked acts.
+  askWipe(avd) {
+    this.wiping = { avd, since: Date.now() };
+    openOverlay({ mod: "confirm", kind: "dialog", width: 420, height: 190, props: { title: `Wipe ${avd.name}?`, detail: "Erases every app, account, file and setting on this virtual device, then starts it like new. This can't be undone.", command: { name: "toolwindow-devices.wipe" } } });
+  }
+  wipe(cx) {
+    const asked = this.wiping; this.wiping = null;
+    if (!asked || Date.now() - asked.since > 300000) return;
+    const row = this.rows().find(r => r.avd?.id === asked.avd.id);
+    if (row && !row.dev && !row.wait) this.start(row.avd, { wipe: true }, cx);
+    else notify({ title: "Not wiped", body: `${asked.avd.name} is ${row ? "running: stop it first" : "gone"}.`, level: "error" });
+  }
   stop(row, cx) {
     const id = row.avd?.id ?? row.key;
     this.jobs.set(id, { kind: "stop", since: Date.now() }); this.stale = true;
@@ -281,7 +293,7 @@ export default class Devices extends View {
   rowMenu(row, e, cx) {
     const { avd, dev } = row, up = Boolean(dev), ready = dev?.state === "device", canStart = !up && !row.wait;
     openMenu([
-      ...(avd ? [["Start", cx => this.start(avd, {}, cx), canStart], ["Start in Its Own Window", cx => this.start(avd, { own: true }, cx), canStart], ["Cold Boot", cx => this.start(avd, { cold: true }, cx), canStart]] : []),
+      ...(avd ? [["Start", cx => this.start(avd, {}, cx), canStart], ["Start in Its Own Window", cx => this.start(avd, { own: true }, cx), canStart], ["Cold Boot", cx => this.start(avd, { cold: true }, cx), canStart], ["Wipe Data…", () => this.askWipe(avd), canStart]] : []),
       ...(row.virtual ? [["Stop", cx => this.stop(row, cx), up], null] : []),
       ["Show Screen", () => this.pick(row), ready || Boolean(this.emulatorOf(dev)?.grpc)],
       ["Take Screenshot", cx => this.screenshot(dev.serial, cx), ready],
