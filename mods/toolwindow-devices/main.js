@@ -37,6 +37,7 @@ export default class Devices extends View {
     this.mark = p?.overlay ? "o" : "s"; this.layers = []; // { file, at }: the newest pictures, oldest first
     this.sdk = undefined; this.avds = []; this.devices = []; this.emulators = []; this.facts = new Map();
     this.frames = new Map(); this.jobs = new Map(); this.closed = new Set(); this.selected = null; this.down = true; this.typed = "";
+    this.split = Number(localStorage.getItem("split")) || null; this.high = {}; // the list's height, once dragged
     this.handle = cx.focus_handle();
     if (checking()) return;
     this.io = { home: home().replace(/\\/g, "/"), platform: win()?.platform ?? "windows", exec, readFile: p => fs.readFile(p, "utf8"), readdir: p => fs.readdir(p), exists: p => fs.exists(p) };
@@ -333,12 +334,27 @@ export default class Devices extends View {
         .children(!r.virtual ? [] : r.dev || r.state === "stopping" ? [this.tool(`stop-${r.key}`, "stop", "Stop", Boolean(r.dev) && r.state !== "stopping", cx => { cx.stop_propagation(); this.stop(r, cx); }, t)] : [this.tool(`start-${r.key}`, "play", "Start", !r.wait, cx => { cx.stop_propagation(); this.start(r.avd, {}, cx); }, t)])
         .child(this.tool(`more-${r.key}`, "more", "More", true, (cx, e) => { cx.stop_propagation(); this.rowMenu(r, e, cx); }, t)));
     const empty = this.sdk === undefined ? "Looking for the Android SDK…" : this.sdk === null ? "No Android SDK was found. Install it with Android Studio, or set ANDROID_HOME and restart Herdr." : this.error ? `adb doesn't answer: ${this.error}` : "No devices. Make a virtual one in Android Studio's Device Manager, or attach a phone with USB debugging on.";
-    return v_flex().flex_none().max_h("42%").min_h(0)
+    const h = this.listHeight();
+    return v_flex().id("dev-manager").flex_none().min_h(0).when(h === null, e => e.max_h("42%")).when(h !== null, e => e.h(h)).on_size_change(s => { this.high.list = s.height / (settings().zoom || 1); })
       .child(h_flex().h(36).flex_none().px(12).items_center().font_medium().child(div().flex_1().child("Device Manager")).child(this.tool("dev-refresh", "refresh", "Refresh", Boolean(this.sdk), cx => cx.spawn(async () => { this.avds = await listAvds(this.io); this.facts.clear(); this.look = true; this.stale = true; }), t)))
       .child(h_flex().h(26).flex_none().pl(6).items_center().border_t(1).border_b(1).border_color(t.border).text_color(t.muted)
         .child(h_flex().id("dev-sort").flex_1().gap(5).pl(20).items_center().cursor_pointer().on_click((_e, cx) => { this.down = !this.down; cx.notify(); }).child(svg(own(this.down ? "up" : "down")).size(11).text_color(t.muted)).child("Name"))
         .child(div().w(API).flex_none().pl(6).child("API")).child(div().w(TYPE + ACT).flex_none().child("Type")))
       .child(rows.length ? v_flex().id("dev-rows").min_h(0).overflow_y_scroll().children(rows.map(line)).children(this.error ? [div().p(10).text_color(t.ansi1).child(empty)] : []) : div().p(12).text_color(t.dim).whitespace_normal().child(empty));
+  }
+
+  // Room for one device above, and for the buttons and a small screen below.
+  listHeight() { return this.split === null ? null : Math.round(Math.max(106, Math.min(this.split, (this.high.all ?? Infinity) - 260))); }
+  gripMove(y) { this.split = this.grip.from + (y - this.grip.y) / (settings().zoom || 1); this.split = this.listHeight(); }
+  gripEnd() { this.grip = null; if (this.split === null) localStorage.removeItem("split"); else localStorage.setItem("split", String(this.split)); }
+  // Over the line between the list and the screen. Double-click goes back to the usual height.
+  divider(t) {
+    return v_flex().id("dev-grip").absolute().top(-4).left(0).w_full().h(7).justify_center().cursor_row_resize().hover(s => s.bg(t.accent + "55"))
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        if (e.click_count === 2) { this.split = null; this.gripEnd(); } else this.grip = { y: e.position.y, from: this.high.list ?? 106 };
+        cx.notify();
+      }).children(this.grip ? [div().w_full().h(2).bg(t.accent)] : []);
   }
 
   running(t) {
@@ -347,14 +363,14 @@ export default class Devices extends View {
       .on_click((_e, cx) => { this.pick(r); cx.notify(); }).child(svg(own(r.virtual ? "virtual" : "phone")).size(14).text_color(t.ansi5)).child(div().max_w(170).truncate().child(`${r.name}${r.api ? ` API ${r.api}` : ""}`))
       .child(div().id(`scrx-${r.dev.serial}`).rounded(4).tooltip("Hide this screen").hover(s => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.closed.add(r.dev.serial); cx.notify(); }).child(svg("mods/workspace-chrome/x.svg").size(12).text_color(t.dim))); };
     const press = (id, icon, tip, code) => this.tool(id, icon, tip, ready, () => this.key(code), t);
-    return v_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
+    return v_flex().relative().flex_1().min_h(0).border_t(1).border_color(t.border)
       .child(h_flex().h(38).flex_none().px(6).gap(4).items_center().child(h_flex().id("scr-tabs").flex_1().min_w(0).gap(4).overflow_x_scroll().children(all.length ? all.map(tab) : [div().px(6).font_medium().child("Running Devices")])).child(this.tool("dev-hide", "hide", "Hide", true, () => run("layout.hide", { id: "panel" }), t)))
       .children(!on ? [] : [h_flex().flex_none().px(6).py(4).gap(2).items_center().flex_wrap().border_t(1).border_b(1).border_color(t.border)
         .child(press("k-power", "power", "Power", 26)).child(press("k-up", "louder", "Volume Up", 24)).child(press("k-down", "quieter", "Volume Down", 25))
         .children(row.dev.port ? [bar(), this.tool("k-rotate", "rotate", "Rotate", ready, cx => this.rotate(cx), t)] : [])
         .child(bar()).child(press("k-back", "back", "Back", 4)).child(press("k-home", "home", "Home", 3)).child(press("k-over", "overview", "Overview", 187))
         .child(bar()).child(this.tool("k-shot", "camera", "Take Screenshot (saved in Pictures)", ready && !this.saving, cx => this.screenshot(row.dev.serial, cx), t)).child(this.tool("k-more", "more", "More", true, (cx, e) => this.rowMenu(row, e, cx), t))])
-      .child(this.screen(row, t));
+      .child(this.screen(row, t)).child(this.divider(t));
   }
   screen(row, t) {
     const p = this.picture, z = settings().zoom || 1, room = this.room ? { w: this.room.width / z - 16, h: this.room.height / z - 16 } : null;
@@ -377,6 +393,15 @@ export default class Devices extends View {
   render() {
     if (this.menu) return this.menu.render();
     const t = theme();
-    return v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12.8).child(this.manager(t)).child(this.running(t));
+    return v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(12.8).id("devices")
+      .on_size_change((s, cx) => { this.high.all = s.height / (settings().zoom || 1); if (this.split !== null) cx.notify(); })
+      .when(Boolean(this.grip), e => e.cursor_row_resize()
+        .on_window_mouse_move((e, cx) => {
+          if (!this.grip) return;
+          if (e.pressed_button === "left") this.gripMove(e.position.y); else this.gripEnd(); // released outside the window
+          cx.notify();
+        })
+        .on_window_mouse_up("left", (_e, cx) => { if (this.grip) { this.gripEnd(); cx.notify(); } }))
+      .child(this.manager(t)).child(this.running(t));
   }
 }
