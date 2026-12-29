@@ -79,6 +79,8 @@ export default class Devices extends View {
     this.emulators = await runningEmulators(this.io);
     const known = new Set(this.devices.filter(d => d.state === "device").map(d => d.serial));
     for (const s of [...this.facts.keys()]) if (!known.has(s)) this.facts.delete(s);
+    // A hidden screen is hidden until its device goes: the next one there shows.
+    for (const s of [...this.closed]) if (!this.devices.some(d => d.serial === s)) this.closed.delete(s);
     await Promise.all([...known].filter(s => !this.facts.get(s)?.booted).map(async s => { try { this.facts.set(s, parseFacts(await this.adb.shell(s, FACTS))); } catch {} }));
     for (const [id, job] of this.jobs) {
       const row = this.rows().find(r => r.avd?.id === id);

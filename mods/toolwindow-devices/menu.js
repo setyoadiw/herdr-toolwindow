@@ -4,10 +4,12 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { openOverlay, closeOverlay, props, settings, theme } from "herdr";
 
-const LINE = 26, GAP = 9, PAD = 6, WIDTH = 230, open = new Map();
-let last = 0;
+const LINE = 26, GAP = 9, PAD = 6, WIDTH = 230;
+// On globalThis: once another mod was added or removed, Herdr runs new popups from a new
+// copy of this file, and that one has to find what the panel's copy put here.
+const asked = globalThis.toolwindowDeviceMenus ??= { open: new Map(), last: 0 }, { open } = asked;
 export function openMenu(items, at, cx) {
-  const z = settings().zoom || 1, view = globalThis.window.viewport_size(), height = items.reduce((n, i) => n + (i ? LINE : GAP), PAD * 2 + 2), id = String(++last), request = { items, height, go: null, over: false };
+  const z = settings().zoom || 1, view = globalThis.window.viewport_size(), height = items.reduce((n, i) => n + (i ? LINE : GAP), PAD * 2 + 2), id = String(++asked.last), request = { items, height, go: null, over: false };
   open.set(id, request);
   openOverlay({ mod: "toolwindow-devices", kind: "popup", frame: "none", width: WIDTH, height, at: { x: Math.max(8, Math.min(at.x, view.width - WIDTH * z - 8)), y: Math.max(8, Math.min(at.y, view.height - height * z - 8)) }, props: { view: "menu", request: id } });
   cx.spawn(async cx => { while (!request.over) await cx.sleep(40); open.delete(id); if (request.go) { request.go(cx); cx.notify(); } });
