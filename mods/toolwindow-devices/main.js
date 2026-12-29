@@ -11,6 +11,7 @@ import { Touch, Shell, Console, upright } from "./touch.js";
 import { findSdk, listAvds, runningEmulators, startAvd, androidOf, apiOf } from "./sdk.js";
 import { stream } from "./grpc.js";
 import { Menu, openMenu } from "./menu.js";
+import { loadFrame, edges } from "./frame.js";
 
 const own = name => `mods/toolwindow-devices/${name}.svg`;
 const SPINNER = "mods/workspace-chrome/spinner.svg";
@@ -35,7 +36,7 @@ export default class Devices extends View {
     if (p?.view === "menu") { this.menu = new Menu(p.request, cx); return; }
     this.mark = p?.overlay ? "o" : "s"; this.layers = []; // { file, at }: the newest pictures, oldest first
     this.sdk = undefined; this.avds = []; this.devices = []; this.emulators = []; this.facts = new Map();
-    this.jobs = new Map(); this.closed = new Set(); this.selected = null; this.down = true; this.typed = "";
+    this.frames = new Map(); this.jobs = new Map(); this.closed = new Set(); this.selected = null; this.down = true; this.typed = "";
     this.handle = cx.focus_handle();
     if (checking()) return;
     this.io = { home: home().replace(/\\/g, "/"), platform: win()?.platform ?? "windows", exec, readFile: p => fs.readFile(p, "utf8"), readdir: p => fs.readdir(p), exists: p => fs.exists(p) };
@@ -133,11 +134,12 @@ export default class Devices extends View {
     const v = this.viewing = { serial, over: false, socket: null, frames: 0, stop() { this.over = true; this.touch?.close(); this.again(); }, again() { try { this.socket?.close(); } catch {} } };
     v.touch = new Touch(this.hands(serial, port), e => { this.trouble = message(e); this.stale = true; });
     cx.spawn(async cx => {
-      let refused = 0, waited = 0;
+      let refused = 0, waited = 0, framed = false;
       while (!v.over) {
         const emulator = this.emulatorOf({ port });
         // What it says about itself comes a moment later: the live way is worth that.
         if (port && !emulator && waited < 12) { waited++; await cx.sleep(150); continue; }
+        if (!framed) { framed = true; await this.frame(this.current()?.avd); if (v.over) return; }
         try {
           if (emulator?.grpc && refused < 3) {
             const [width, height] = v.asked = this.pixels();
@@ -152,9 +154,18 @@ export default class Devices extends View {
       }
     });
   }
+  // The phone to draw around a virtual device's screen: null when there's none for it.
+  async frame(avd) {
+    if (!avd?.skin || this.frames.has(avd.skin)) return;
+    await this.ready;
+    const dir = /^(\/|[A-Za-z]:)/.test(avd.skin) ? avd.skin : `${this.sdk.root}/${avd.skin}`;
+    this.frames.set(avd.skin, await loadFrame(fs, dir, avd.size, appHome(), FOLDER)); this.stale = true;
+  }
+  // How far the phone reaches past its screen, as parts of the screen's size.
+  around(turn, wide) { const f = this.frames.get(this.current()?.avd?.skin); if (f) return { ...edges(f, turn), file: f.files[turn] }; const x = wide > 1 ? 0.045 / wide : 0.045, y = wide > 1 ? 0.045 : 0.045 * wide; return { left: x, right: x, top: y, bottom: y }; }
   // The size the picture is drawn at, in real pixels: more would only be slower. Herdr tells
   // sizes in points, and a Mac's screen has two pixels for each.
-  pixels() { const { width = 480, height = 1000 } = this.room ?? {}, mac = this.io?.platform === "macos", dots = mac ? 2 : 1, k = Math.min(dots, (mac ? 1600 : 1100) / Math.max(width, height)); return [Math.max(200, Math.round((width - 30) * k)), Math.max(200, Math.round((height - 30) * k))]; }
+  pixels() { const { width = 480, height = 1000 } = this.room ?? {}, mac = this.io?.platform === "macos", dots = mac ? 2 : 1, k = Math.min(dots, (mac ? 1600 : 1100) / Math.max(width, height)); const p = this.picture ?? { width: this.current()?.avd?.size[0] ?? 9, height: this.current()?.avd?.size[1] ?? 20 }, a = this.around(p.rotation ?? 0, p.width / p.height); return [Math.max(200, Math.round((width - 20) * k / (1 + a.left + a.right))), Math.max(200, Math.round((height - 20) * k / (1 + a.top + a.bottom)))]; }
   resized(cx) {
     const at = this.sized = {};
     cx.timer.after(500, () => {
@@ -346,17 +357,19 @@ export default class Devices extends View {
       .child(this.screen(row, t));
   }
   screen(row, t) {
-    const p = this.picture, z = settings().zoom || 1, room = this.room ? { w: this.room.width / z - 28, h: this.room.height / z - 28 } : null;
-    const k = p && room ? Math.min(room.w / p.width, room.h / p.height) : 0, w = Math.floor((p?.width ?? 0) * k), h = Math.floor((p?.height ?? 0) * k), round = Math.max(6, Math.min(w, h) * 0.09);
+    const p = this.picture, z = settings().zoom || 1, room = this.room ? { w: this.room.width / z - 16, h: this.room.height / z - 16 } : null;
+    const a = p ? this.around(p.rotation, p.width / p.height) : { left: 0, right: 0, top: 0, bottom: 0 };
+    const k = p && room ? Math.min(room.w / p.width / (1 + a.left + a.right), room.h / p.height / (1 + a.top + a.bottom)) : 0, w = Math.floor((p?.width ?? 0) * k), h = Math.floor((p?.height ?? 0) * k), round = Math.max(6, Math.min(w, h) * (a.file ? 0.08 : 0.09));
+    const rim = a.left * w, edge = e => e.absolute().top(-a.top * h).left(-a.left * w).w(w * (1 + a.left + a.right)).h(h * (1 + a.top + a.bottom));
     const says = !row ? this.sdk ? this.rows().some(r => r.dev?.state === "unauthorized") ? "Unlock the phone and allow USB debugging to see its screen." : this.starting() ? "Starting…" : this.rows().some(r => r.dev) ? "Click a running device above to show its screen." : "No device is running. Start one above, or attach a phone." : "" : this.trouble && !p ? `No picture: ${this.trouble}` : !p ? "Connecting…" : null;
     const layer = f => image(f).absolute().top(0).left(0).size_full().rounded(round);
     return div().id("scr-room").flex_1().min_h(0).w_full().relative().flex().items_center().justify_center().on_size_change((size, cx) => { this.room = size; this.resized(cx); cx.notify(); })
-      .child(div().id("scr").relative().flex_none().w(Math.max(1, w)).h(Math.max(1, h)).when(w > 0, e => e.rounded(round))
+      .child(div().id("scr").relative().flex_none().w(Math.max(1, w)).h(Math.max(1, h)).mt((a.top - a.bottom) * h).ml((a.left - a.right) * w).when(w > 0, e => e.rounded(round))
         .track_focus(this.handle).on_key_down((e, cx) => this.type(e, cx))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.handle.focus(); this.press(e); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (this.picture) this.key(4); })
         .on_window_mouse_move(e => this.drag(e)).on_window_mouse_up("left", e => this.lift(e)).on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
-        .children(row ? [div().absolute().top(-5).left(-5).w(w + 10).h(h + 10).rounded(round + 5).bg("#000000").border(1).border_color(t.border), div().absolute().top(0).left(0).size_full().rounded(round).overflow_hidden().children(this.layers.map(l => layer(l.file)))] : []))
+        .children(row ? [...(a.file ? [] : [edge(div()).rounded(round + rim).bg("#000000").border(2).border_color("#6f7278")]), div().absolute().top(0).left(0).size_full().rounded(round).overflow_hidden().children(this.layers.map(l => layer(l.file))), ...(a.file ? [edge(image(a.file))] : [])] : []))
       .children(says ? [div().absolute().top(0).left(0).size_full().bg(t.background).p(16).text_color(t.dim).whitespace_normal().child(says)] : [])
       .children(p && this.trouble ? [div().absolute().bottom(4).left(8).right(8).p(6).rounded(5).bg(t.popover).text_size(11).text_color(t.ansi1).truncate().child(this.trouble)] : []);
   }

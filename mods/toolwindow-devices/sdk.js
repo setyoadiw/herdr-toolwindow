@@ -21,14 +21,14 @@ const NAMES = { 26: "8.0 (“Oreo”)", 27: "8.1 (“Oreo”)", 28: "9.0 (“Pie
 export const androidOf = (api, release) => { const n = parseInt(api, 10); return NAMES[n] ? `Android ${NAMES[n]}` : release ? `Android ${release}` : api ? `API ${api}` : ""; };
 export const apiOf = api => !api ? "" : /^\d+$/.test(api) && Number(api) >= 36 ? `${api}.0` : api;
 
-// { id, name, api, abi, path, size, tag }
+// { id, name, api, abi, path, size, skin }
 export async function listAvds(io) {
   const dir = `${io.home}/.android/avd`, files = (await quiet(io.readdir(dir))) ?? [];
   const all = await Promise.all(files.filter(f => f.endsWith(".ini")).map(async f => {
     const id = f.slice(0, -4), ini = values(await quiet(io.readFile(`${dir}/${f}`))), path = slashes(ini.path ?? `${dir}/${id}.avd`);
     const c = values((await quiet(io.readFile(`${path}/config.ini`))) ?? (await quiet(io.readFile(`${dir}/${id}.avd/config.ini`))));
     if (!Object.keys(c).length) return null;
-    return { id, name: c["avd.ini.displayname"] || id.replace(/_/g, " "), api: (ini.target ?? c.target ?? "").replace(/^android-/, ""), abi: c["abi.type"] ?? "", path, size: [Number(c["hw.lcd.width"]) || 1080, Number(c["hw.lcd.height"]) || 1920] };
+    return { id, name: c["avd.ini.displayname"] || id.replace(/_/g, " "), api: (ini.target ?? c.target ?? "").replace(/^android-/, ""), abi: c["abi.type"] ?? "", path, size: [Number(c["hw.lcd.width"]) || 1080, Number(c["hw.lcd.height"]) || 1920], skin: slashes(c["skin.path"] ?? "") };
   }));
   return all.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
 }
