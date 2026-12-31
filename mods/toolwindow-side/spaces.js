@@ -709,7 +709,7 @@ export class SpaceList {
           .h(20)
           .child(this.tile(w, tree, fill, 20))
           .child(div().flex_1().min_w(SIDE_MIN).truncate().font_medium().text_color(active ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .when(Boolean(group), el => el.child(div().flex_none().px(7).py(1).rounded_full()
+          .when(group?.count > 0, el => el.child(div().flex_none().px(7).py(1).rounded_full()
             .bg(tint(fill, "24")).text_size(11).text_color(fill).child(String(group?.count ?? ""))))
           .child(h_flex().flex_none().gap(1).child(this.add(w, t)).child(this.arrow(w, group, open, t))),
       )

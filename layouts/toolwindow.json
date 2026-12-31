@@ -341,7 +341,7 @@
                         "pane": {
                           "header": {
                             "content": {
-                              "mod": "sheet-pane"
+                              "mod": "toolwindow-pane"
                             },
                             "height": 32,
                             "program_background": true

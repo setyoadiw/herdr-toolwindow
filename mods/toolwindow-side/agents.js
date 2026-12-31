@@ -223,6 +223,7 @@ export class AgentList {
       cx.notify();
     };
     const duration = age(now - this.changed[a.address].at);
+    const away = spaces().some(s => s.tabs.some(c => c.id === a.tab && c.settled && !c.active));
     const pic = appIcon(a.program, 16, t);
     const tone = a.status === "idle" ? t.dim : t[a.status] ?? t.dim;
     const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
@@ -254,7 +255,7 @@ export class AgentList {
         .child(h_flex().h(14).min_w(0).items_center().gap(4)
           .child(div().flex_1().min_w(0).truncate().line_height(1.3).text_size(11).text_color(tone)
             .when(a.status === "blocked", el => el.font_medium())
-            .child([WORDS[a.status], duration].filter(Boolean).join(" · ")))
+            .child([WORDS[a.status], duration, away && "Hidden"].filter(Boolean).join(" · ")))
           .when(this.hovered === a.address, el => el.child(this.pin(t, a)))))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
@@ -295,6 +296,22 @@ export class AgentList {
       })
       .child(h_flex().w(28).flex_none().justify_center().child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11)))
       .child(`${count} idle`);
+  }
+
+  // A terminal without an agent, in a hidden tab: it has no other place to come back from.
+  hiddenRow(t, tab, lead, rail) {
+    const live = clean(lead.title), name = tab.named ? tab.name : live && live !== lead.terminal && !/^[~/]|^[A-Za-z]:\\/.test(lead.title) ? live : lead.program?.name ?? "Terminal";
+    const show = () => run("tab.select", { id: tab.id });
+    const pic = (appIcon(lead.program, rail ? 13 : 16, t) ?? svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted));
+    const box = h_flex().id(`hidden-${tab.id}`).rounded(7).flex_none().items_center().cursor_pointer().hover(s => s.bg(t.hover))
+      .tooltip(`${name} · hidden, click to show`).on_click(show)
+      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 160, props: { menu: "hidden", tab: tab.id } }));
+    if (rail) return h_flex().flex_none().justify_center().child(box.w(36).h(24).justify_center().child(pic));
+    return box.min_h(42).py(5).px(6).gap(10)
+      .child(h_flex().size(28).flex_none().items_center().justify_center().rounded(8).bg(t.hover).child(pic))
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().min_w(0).truncate().line_height(1.3).text_color(t.muted).child(name))
+        .child(div().h(14).line_height(1.3).text_size(11).text_color(t.dim).child("Hidden")));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, fill) {
@@ -398,6 +415,14 @@ export class AgentList {
         group.rows.push(this.row(t, a, titles.get(a.address), kids, now, folded, forced, fill, width),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, fill))));
       });
+    }
+    const everyPane = panes();
+    for (const s of spaces()) for (const tab of s.tabs) {
+      if (!tab.settled || tab.active) continue;
+      const own = everyPane.filter(p => p.tab === tab.id), lead = own.find(p => p.terminal);
+      if (!lead || own.some(p => p.terminal && listed.has(p.terminal))) continue;
+      if (!out.has(s.id)) out.set(s.id, { agents: [], rows: [], count: 0, status: null, focused: -1, tally: [] });
+      out.get(s.id).rows.push(this.hiddenRow(t, tab, lead, rail));
     }
     return out;
   }

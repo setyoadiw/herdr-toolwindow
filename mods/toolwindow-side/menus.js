@@ -88,6 +88,7 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (options.menu === "hidden") return;
     if (options.menu === "agent") {
       // The conversation a restart goes on with, once known.
       cx.spawn(async cx => {
@@ -194,6 +195,16 @@ export class SidebarMenu {
     ];
   }
 
+  // A hidden terminal without an agent.
+  hiddenItems() {
+    const id = this.options.tab, act = (name, args) => () => { closeOverlay(props().overlay); run(name, args); };
+    return [
+      { label: "Show", icon: "terminal", action: act("tab.select", { id }) },
+      { label: "Rename", icon: "square-pen", action: act("tab.rename", { id }) },
+      { label: "Close", icon: "x", separated: true, action: act("tab.close", { id, confirmed: true }) },
+    ];
+  }
+
   // Starts the agent again in a new tab in its folder, then ends the old one. A Claude Code
   // conversation goes on when its id is known.
   restart(a, terminal, session, alone, cx) {
@@ -264,7 +275,7 @@ export class SidebarMenu {
   }
 
   render(t) {
-    const menu = this.options.menu === "space" ? this.spaceItems() : this.options.menu === "add" ? this.addItems() : this.options.menu === "agent" ? this.agentItems() : this.machines();
+    const menu = this.options.menu === "space" ? this.spaceItems() : this.options.menu === "add" ? this.addItems() : this.options.menu === "agent" ? this.agentItems() : this.options.menu === "hidden" ? this.hiddenItems() : this.machines();
     const note = this.addNote();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
