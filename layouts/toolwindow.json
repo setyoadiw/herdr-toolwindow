@@ -487,6 +487,7 @@
     18
   ],
   "titlebar": "none",
+  "terminal_menu": "toolwindow-menu",
   "traffic_lights": [
     12,
     16

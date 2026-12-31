@@ -10,6 +10,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 - **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Agents that need you move to the top of their card, and a click on "needs you" opens the next one. Each card shows its branch and number of changed files. The + on a card starts a terminal, Claude Code or another installed agent in that space, or in a new worktree of its own. Right-click an agent to rename, pin, restart or close it. Agents idle for over an hour share one line. Fold the cards you don't need: they still say how many agents need you, work or are done
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
+- **Right-click menus**: Cut, Copy and Paste in a terminal or Claude Code session, and Split Right, Split Down and Split and Move on a tab
 - **Icon strip** (right edge): opens and closes Files, Changes and Devices, with the Git panel's icon at the bottom
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
 - **Files** (right): project tree with colored file icons
@@ -41,6 +42,7 @@ These mods are not passive decoration. They:
 - run `git` in your projects, including commands that change things (commit, push, rebase, reset, delete branch) when you choose them
 - run PowerShell, `cmd`, Explorer, `sh`, `mkdir` and `rm` (on a Mac also `mv`, `open` and `trash`), and the Android SDK's `adb` and `emulator`
 - read and write files in your projects (editor, shelf) and save device screenshots to your Pictures folder
+- read and write the clipboard when you copy, cut or paste
 - connect to `adb` and running emulators on this computer. The mods themselves contact no other server; `git` uses your remotes
 
 Tested on Windows 11 with Herdr 0.1.21. On macOS 26 the panels show, and the editor and the file actions are partly tested; commit, push, shelves and device control are not. Deleting files from the Files panel needs macOS 15 or newer. Linux is not tested, and the editor doesn't work there.

@@ -4,6 +4,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
+import { moveTarget, moveBeside } from "./move.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -68,10 +69,13 @@ export default class Tabs extends View {
     this.shown = [];
     this.widths = new Map();
     this.edges = { left: [], right: [] };
-    // "Devices: show or hide" in the command palette.
+    // "Devices: show or hide" in the command palette, and "Split and Move" in a tab's menu:
+    // done here because the menu may close at any moment.
     cx.spawn(async cx => {
       for (;;) {
-        if (await nextCommand() !== "devices") continue;
+        const command = await nextCommand();
+        if (command === "move") cx.spawn(cx => moveBeside(shared("toolwindow-move"), cx));
+        if (command !== "devices") continue;
         const root = layout(), open = shownPanel(findNode(root, "panel"), findNode(root, "panel-body")) === "devices";
         this.choosePanel(spaces().find(p => p.active), open ? null : "devices", cx);
       }
@@ -319,7 +323,7 @@ export default class Tabs extends View {
           if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "toolwindow-menu", kind: "popup", width: 230, props: { tab: "tab", target: { id: c.id, space: space.id, movable: Boolean(moveTarget(c.id)) } } }); })
         .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(170).truncate().child(name))

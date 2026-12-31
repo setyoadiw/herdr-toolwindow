@@ -12,7 +12,10 @@ Herdr (https://github.com/herdrdev/herdr-app), Apache License 2.0
   mods/toolwindow-tabs is changed from Herdr 0.1.21's "sheet-tabs" mod: main.js
   adds the Devices button and its command and the icon strip at the right edge,
   and mod.json has another title. files.svg, commit.svg, devices.svg and git.svg
-  are new. Its sidebar.js and other SVG files are unchanged.
+  are new, and so is move.js. Its sidebar.js and other SVG files are unchanged.
+  mods/toolwindow-menu is changed from Herdr 0.1.21's "menu" mod: main.js adds
+  Cut, Copy and Paste for terminals and the split items for tabs, and mod.json
+  has another title. edit.js, cut.svg, copy.svg and paste.svg are new.
   mods/toolwindow-side is changed from Herdr 0.1.21's "sheet-side" mod: main.js,
   agents.js and spaces.js show each space as a card with its agents and Git
   state in it, and mod.json has another title. menus.js adds the menus
@@ -27,8 +30,8 @@ Copyright (C) JetBrains s.r.o., Apache License 2.0
   like the tool window icons of IntelliJ IDEA and Android Studio.
 
 Lucide (https://lucide.dev), ISC License, and Feather, MIT License
-  Some toolbar icons in mods/toolwindow-git, mods/toolwindow-devices and
-  mods/toolwindow-tabs are from Lucide or based on it. See
+  Some toolbar icons in mods/toolwindow-git, mods/toolwindow-devices,
+  mods/toolwindow-tabs and mods/toolwindow-menu are from Lucide or based on it. See
   licenses/LICENSE-Lucide.txt.
 
 Simple Icons (https://simpleicons.org), CC0 1.0

@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Toolwindow menu",
+  "overlay": { "width": 250, "height": 400 },
+  "cloned_from": {
+    "name": "menu",
+    "version": "0.1.21"
+  }
+}

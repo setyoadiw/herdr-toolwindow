@@ -32,6 +32,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - `mods/toolwindow-git`: every Git, file, diff and editor view. Its `view` prop picks one: `branch`, `dock`, `project` or `commit`; without it, it's the Git panel in a tab. Runs `git`, PowerShell, `cmd` and `sh`, and on a Mac `open` and `trash`.
 - `mods/toolwindow-devices`: the Devices panel. Talks to adb's server on 127.0.0.1:5037, to an emulator's gRPC port for pictures and its console port for touch, and runs `emulator`, `adb`, PowerShell and Explorer.
 - `mods/toolwindow-tabs`: Herdr's `sheet-tabs` with the icon strip at the right edge, a Devices button for layouts without the strip, and the command `toolwindow-tabs.devices`.
+- `mods/toolwindow-menu`: Herdr's `menu` with Cut, Copy and Paste for terminals and the split items for tabs. The layout's `terminal_menu` names it, and `toolwindow-tabs` opens it for tabs.
 - `mods/toolwindow-side`: Herdr's `sheet-side` with the agents inside their space's card.
 - Shipped mods it uses: `sheet-pane`, and icons from `workspace-chrome`.
 
