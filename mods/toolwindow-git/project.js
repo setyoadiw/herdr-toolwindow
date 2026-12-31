@@ -2,14 +2,14 @@
 // a tree with git's colors, a read-only preview, and file actions (files.js).
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
-import { readTextFile, watchFolder, theme, settings, window as win, run, layout, checking, notify } from "herdr";
+import { readTextFile, watchFolder, theme, settings, window as win, run, layout, checking, notify, spaces } from "herdr";
 import { exec, repo } from "./console.js";
 import { icon, own, fileIcon, folderIcon, menuView, findNode } from "./ui.js";
 import { location } from "./commit.js";
 import { openDialog } from "./dialog.js";
 import { showDiff as openDiff, workFiles } from "./diff.js";
 import { canEdit, onMac, openEditor, saveEditors } from "./editor.js";
-import { moveTabs } from "./tabs.js";
+import { moveTabs, store } from "./tabs.js";
 import { Files, PER_FOLDER, parseMarks } from "./files.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "--literal-pathspecs"];
@@ -220,6 +220,22 @@ export class ProjectPanel {
     cx.notify();
   }
 
+  // The file "Select Opened File" goes to: the one in the shown tab, however it was opened,
+  // else the last one seen, else the newest one still open in this space.
+  opened() {
+    if (!this.root) return null;
+    const slashes = path => path.replace(/\\/g, "/").replace(/\/$/, ""), top = `${slashes(this.root)}/`;
+    const file = r => {
+      const { root, on, file } = r?.target ?? {};
+      if (!root || !file?.path || (on ?? null) !== (this.on ?? null)) return null;
+      const full = `${slashes(root)}/${file.path}`;
+      return full.startsWith(top) ? full.slice(top.length) : null;
+    };
+    const tabs = spaces().find(s => s.active)?.tabs ?? [], records = Object.values(store.tabs), shown = tabs.find(t => t.active)?.id;
+    const now = shown && file(records.find(r => r.tab === shown));
+    if (now) this.last = now;
+    return this.last ?? records.filter(r => tabs.some(t => t.id === r.tab)).map(file).filter(Boolean).pop() ?? null;
+  }
   reveal(path, cx) {
     this.later(async () => {
       const up = []; for (let p = parent(path); p; p = parent(p)) { up.unshift(p); this.closed.delete(p); }
@@ -393,7 +409,7 @@ export class ProjectPanel {
       .child(div().flex_1())
       .child(this.menuOn(this.tool("new", icon("plus"), this.local() ? "New File or Directory" : "Files can be added on this computer only", null, t, this.local() && Boolean(this.root)), () => this.local() && this.root ? this.newMenu(this.spot()) : null))
       .child(div().w(1).h(18).mx(4).bg(t.border))
-      .child(this.tool("locate", own("locate"), "Select Opened File", cx => this.reveal(this.last, cx), t, Boolean(this.last)))
+      .child(this.tool("locate", own("locate"), "Select Opened File", cx => this.reveal(this.opened(), cx), t, Boolean(this.opened())))
       .child(this.tool("expand", own("expand"), "Expand All", cx => this.expandAll(cx), t))
       .child(this.tool("collapse", own("collapse"), "Collapse All", cx => this.collapseAll(cx), t))
       .child(this.menuOn(this.tool("more", own("more"), "Options", null, t), () => [
