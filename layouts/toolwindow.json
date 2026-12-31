@@ -454,11 +454,16 @@
               }
             },
             {
-              "id": "sheet-right-margin",
-              "type": "row",
-              "children": [],
+              "id": "tool-strip",
+              "type": "block",
+              "content": {
+                "mod": "toolwindow-tabs",
+                "props": {
+                  "part": "strip"
+                }
+              },
               "size": {
-                "px": 8
+                "px": 40
               }
             }
           ],

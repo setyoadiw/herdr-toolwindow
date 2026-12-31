@@ -1,5 +1,5 @@
 // Changed from `sheet-tabs` in Herdr 0.1.21 (Apache License 2.0, see /NOTICE): adds the
-// Devices button and its command, and uses this folder's own files.
+// Devices button and its command, moves the panel buttons to an icon strip at the right edge, and uses this folder's own files.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
@@ -59,6 +59,9 @@ export default class Tabs extends View {
       this.menu.focus.focus();
       return;
     }
+    // The icon strip at the right edge, like an IDE's tool window bar.
+    this.strip = props()?.part === "strip";
+    if (this.strip) return;
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
@@ -226,9 +229,26 @@ export default class Tabs extends View {
       }));
   }
 
+  renderStrip(t) {
+    const root = layout(), space = spaces().find(p => p.active);
+    const panel = findNode(root, "panel"), body = findNode(root, "panel-body"), dock = findNode(root, "git-dock");
+    const enabled = shared("workspace.panels") ?? ["files", "changes"], open = shownPanel(panel, body);
+    const button = (id, label, icon, on, action, size = 17) => div().id(`strip-${id}`).size(30).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+      .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.selected)).hover(s => s.bg(on ? t.selected : t.hover).text_color(t.foreground))
+      .accessibility_label(label).tooltip(label).on_click(action).child(svg(icon).size(size));
+    const side = (id, label, icon, size) => button(id, label, icon, open === id, (_e, cx) => this.choosePanel(space, open === id ? null : id, cx), size);
+    return v_flex().id("tool-strip").size_full().items_center().gap(6).pt(6).pb(4)
+      .when(enabled.includes("files"), el => el.child(side("files", "Files", "mods/files/file.svg")))
+      .when(enabled.includes("changes"), el => el.child(side("changes", "Changes", "mods/changes/changes.svg", 20)))
+      .child(side("devices", "Devices", "mods/toolwindow-devices/devices.svg"))
+      .child(div().flex_1())
+      .when(Boolean(dock), el => el.child(button("git", "Git", "mods/toolwindow-tabs/git.svg", !dock.hidden, () => run("layout.toggle", { id: "git-dock" }))));
+  }
+
   render(cx) {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
+    if (this.strip) return this.renderStrip(t);
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
@@ -251,6 +271,8 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "devices"];
+    // With the icon strip in the layout, the panels need no buttons up here.
+    const inRow = findNode(root, "tool-strip") ? [] : enabled;
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -261,8 +283,8 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + 86;
-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === "devices").length * 32;
+    const panelWidths = (inRow.includes("files") ? 64 : 0) + (inRow.includes("changes") ? 86 : 0) + (inRow.length ? 86 : 0);
+    const iconWidths = inRow.filter(panel => panel === "files" || panel === "changes" || panel === "devices").length * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -379,9 +401,9 @@ export default class Tabs extends View {
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
-        .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-        .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-        .when(panelIcons, el => el.child(panelButton("devices", "Devices", "mods/toolwindow-devices/devices.svg")))
+        .when(panelIcons && inRow.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+        .when(panelIcons && inRow.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+        .when(panelIcons && inRow.includes("devices"), el => el.child(panelButton("devices", "Devices", "mods/toolwindow-devices/devices.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

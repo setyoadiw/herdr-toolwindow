@@ -10,6 +10,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 - **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Agents that need you move to the top of their card, and a click on "needs you" opens the next one. Each card shows its branch and number of changed files. The + on a card starts a terminal, Claude Code or another installed agent in that space, or in a new worktree of its own. Right-click an agent to rename, pin, restart or close it. Agents idle for over an hour share one line. Fold the cards you don't need: they still say how many agents need you, work or are done
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
+- **Icon strip** (right edge): opens and closes Files, Changes and Devices, with the Git panel's icon at the bottom
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
 - **Files** (right): project tree with colored file icons
 - **Diffs and editor** (main area): side by side or unified diffs, and an editor with preview that saves by itself
