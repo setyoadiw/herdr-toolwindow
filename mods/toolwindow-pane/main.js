@@ -1,5 +1,5 @@
-// Changed from `sheet-pane` in Herdr 0.1.21 (Apache License 2.0, see /NOTICE): the x of a terminal
-// hides it, still running, in place of ending it.
+// Changed from `sheet-pane` in Herdr 0.1.21 (Apache License 2.0, see /NOTICE): a terminal has
+// a minus that hides it, still running, in place of the x that ends it.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, setShared } from "herdr";
@@ -50,7 +50,7 @@ export default class Pane extends View {
         typeof command === "function" ? command() : run(command, args);
       })
       .when(Boolean(tip), el => el.tooltip(tip))
-      .child(svg(`mods/pane/${icon}.svg`).size(14));
+      .child(svg(icon === "minus" ? "mods/workspace-chrome/minus.svg" : `mods/pane/${icon}.svg`).size(14));
   }
 
   render() {
@@ -92,7 +92,7 @@ export default class Pane extends View {
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", p.terminal ? () => { setShared("toolwindow-move", { hide: true, id: p.tab, terminal: p.terminal }); run("toolwindow-tabs.move"); } : "pane.close", { pane },
+        .child(this.button(t, `ph-x-${pane}`, p.terminal ? "minus" : "close", p.terminal ? () => { setShared("toolwindow-move", { hide: true, id: p.tab, terminal: p.terminal }); run("toolwindow-tabs.move"); } : "pane.close", { pane },
           p.terminal ? "Hide (it keeps running)" : "Close")));
   }
 }

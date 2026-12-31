@@ -73,7 +73,7 @@ function items(p, git) {
             ]
           : []),
         ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
-        ...(inTab ? [term ? [split(inTab.tab) > 1 ? "Hide pane" : "Hide tab", move({ hide: true, id: inTab.tab, terminal: tg.terminal }), {}, { icon: "mods/pane/close.svg", line: true }] : ["Close pane", "pane.close", { pane: tg.pane }]] : []),
+        ...(inTab ? [term ? [split(inTab.tab) > 1 ? "Hide pane" : "Hide tab", move({ hide: true, id: inTab.tab, terminal: tg.terminal }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
     case "tab": {
@@ -86,7 +86,7 @@ function items(p, git) {
         ["Split Down", () => splitTab(tg.id, "down"), {}, { icon: "mods/pane/split-down.svg" }],
         ["Split and Move Down", move({ id: tg.id, place: "down" }), {}, { off, icon: null }],
         ...(count > 1 ? [[count > 2 ? "Unsplit All" : "Unsplit", move({ id: tg.id }), {}, { icon: null }]] : []),
-        panes().some(p => p.tab === tg.id && p.terminal) ? ["Hide", move({ hide: true, id: tg.id, whole: true }), {}, { icon: "mods/pane/close.svg", line: true }] : ["Close", "tab.close", { id: tg.id }],
+        panes().some(p => p.tab === tg.id && p.terminal) ? ["Hide", move({ hide: true, id: tg.id, whole: true }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close", "tab.close", { id: tg.id }],
       ];
     }
     case "space":

@@ -34,7 +34,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - `mods/toolwindow-tabs`: Herdr's `sheet-tabs` with the icon strip at the right edge, a Devices button for layouts without the strip, and the command `toolwindow-tabs.devices`.
 - `mods/toolwindow-menu`: Herdr's `menu` with Cut, Copy and Paste for terminals and the split items for tabs. The layout's `terminal_menu` names it, and `toolwindow-tabs` opens it for tabs.
 - `mods/toolwindow-side`: Herdr's `sheet-side` with the agents inside their space's card.
-- `mods/toolwindow-pane`: Herdr's `sheet-pane` pane header, whose x hides a terminal in place of ending it.
+- `mods/toolwindow-pane`: Herdr's `sheet-pane` pane header, with a − that hides a terminal in place of the x that ends it. Tabs do the same; × is only for files and diffs.
 - Hiding uses `tab.settle`: `toolwindow-tabs` leaves settled tabs out, and `toolwindow-side` lists the ones without an agent as "Hidden" rows. A tab of only files or diffs closes. A split pane goes to a hidden tab of its own.
 - Shipped mods it uses: icons from `workspace-chrome` and `pane`.
 

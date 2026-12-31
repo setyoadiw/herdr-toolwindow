@@ -17,7 +17,7 @@ Herdr (https://github.com/herdrdev/herdr-app), Apache License 2.0
   Cut, Copy and Paste for terminals and the split items for tabs, and mod.json
   has another title. edit.js, cut.svg, copy.svg and paste.svg are new.
   mods/toolwindow-pane is changed from Herdr 0.1.21's "sheet-pane" mod: in main.js
-  the x of a terminal hides it, and mod.json has another title.
+  a terminal has a button that hides it in place of the one that closes it, and mod.json has another title.
   mods/toolwindow-side is changed from Herdr 0.1.21's "sheet-side" mod: main.js,
   agents.js and spaces.js show each space as a card with its agents and Git
   state in it, and mod.json has another title. menus.js adds the menus
