@@ -28,7 +28,7 @@ export async function exec(program, args, options = {}) {
 // The one check of a repository that all panels use.
 export const repo = makeState({ exec, read: (path, on) => readTextFile(path, { on }), changes: () => store.changes ?? 0, now: () => Date.now() });
 
-const LINE = 19, PAD = 12, SIZE = 12;
+const LINE = 19, PAD = 12, SIZE = 12.5;
 export class Console {
   constructor() {
     this.scroll = VirtualListScrollHandle.new();

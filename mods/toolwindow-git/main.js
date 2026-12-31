@@ -783,7 +783,7 @@ export default class GitPanel extends View {
   colors(t) { return [t.ansi4, t.ansi2, t.ansi5, t.ansi3, t.ansi6, t.ansi1]; }
 
   button(id, label, go, t, { primary = false, enabled = true, glyph = null } = {}) {
-    return h_flex().id(id).h(24).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12)
+    return h_flex().id(id).h(24).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12.5)
       .bg(primary && enabled ? t.solid : t.raised).text_color(!enabled ? t.dim : primary ? t.solid_foreground : t.foreground)
       .when(enabled, e => e.cursor_pointer().hover(s => s.opacity(0.85)).on_click((_e, cx) => go(cx)))
       .when(Boolean(glyph), e => e.child(svg(icon(glyph ?? "x")).size(12).flex_none()))
@@ -816,7 +816,7 @@ export default class GitPanel extends View {
     const parts = () => [
       svg(icon("git-branch")).size(14).flex_none().text_color(this.operation ? t.ansi1 : this.root ? t.accent : t.dim),
       div().min_w(0).truncate().font_medium().text_color(this.root ? t.foreground : t.dim).child(name),
-      ...counts.map(([text, color]) => div().flex_none().text_size(11.5).text_color(color).child(text)),
+      ...counts.map(([text, color]) => div().flex_none().text_size(12).text_color(color).child(text)),
       svg(icon("chevron-down")).size(12).flex_none().text_color(t.dim),
     ];
     const fit = width => {
@@ -848,7 +848,7 @@ export default class GitPanel extends View {
         .child(div().flex_1().min_w(0).text_color(t.blocked).child(`${op === "am" ? "Applying a patch (git am)" : `A ${op}`} is in progress. Fix the conflicts, mark them resolved in the commit panel, then continue.`))
         .child(this.button("op-abort", "Abort", cx => this.confirm(`Abort the ${op}? Conflict fixes made so far are lost.`, "Abort", cx => this.act(`Abort ${op}`, [[op, "--abort"]], cx), cx), t, { enabled: !this.busy }))
         .child(this.button("op-go", "Continue", cx => this.act(`Continue ${op}`, [["-c", "core.editor=true", op, "--continue"]], cx), t, { primary: true, enabled: !this.busy && !this.files.some(f => f.conflict) }))))
-      .when(Boolean(this.note && !this.note.ok), e => e.child(h_flex().px(10).py(5).gap(8).items_center().border_b(1).border_color(t.border).text_size(12)
+      .when(Boolean(this.note && !this.note.ok), e => e.child(h_flex().px(10).py(5).gap(8).items_center().border_b(1).border_color(t.border).text_size(12.5)
         .child(div().id("note").flex_1().min_w(0).max_h(90).overflow_y_scroll().text_color(t.ansi1).child(this.note.text))
         .when(this.view === "log", e => e.child(div().id("note-more").flex_none().px(4).text_color(t.accent).cursor_pointer().hover(s => s.opacity(0.8)).on_click((_e, cx) => this.showView("console", cx)).child("Show in Console")))
         .child(div().id("note-x").p(4).rounded(4).cursor_pointer().hover(s => s.bg(t.hover)).on_click((_e, cx) => { this.note = null; cx.notify(); }).child(svg(icon("x")).size(11).text_color(t.dim)))));
@@ -859,7 +859,7 @@ export default class GitPanel extends View {
   statusBar(t) {
     const task = this.busy ? doing(this.busy) : this.root && this.ticking && !this.signature ? "Loading log" : null;
     const TRACK = 150, BAR = 48, ok = this.note?.ok ? this.note.text : null;
-    return h_flex().h(24).flex_none().px(10).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5).text_color(t.dim)
+    return h_flex().h(24).flex_none().px(10).gap(8).items_center().border_t(1).border_color(t.border).text_size(12).text_color(t.dim)
       .when(Boolean(ok), e => e.child(svg(icon("check")).size(11).flex_none().text_color(t.ansi2)))
       .child(div().flex_1().min_w(0).truncate().when(Boolean(ok), e => e.text_color(t.muted)).child(ok ?? (this.root ? `${this.root.split("/").pop()} · ${this.commits.length}${this.commits.length >= this.limit ? "+" : ""} commits` : "")))
       .when(Boolean(task), e => e
@@ -889,8 +889,8 @@ export default class GitPanel extends View {
         .on_click((_e, cx) => show(b.ref, cx)).on_mouse_down("right", () => { this.pending = this.branchMenu(b); })
         .child(svg(star ? own("star") : b.head || b.kind === "tag" ? own("tag") : icon("git-branch")).size(13).flex_none().text_color(star || b.head ? t.ansi3 : t.dim))
         .child(div().flex_1().min_w(0).truncate().when(b.head, e => e.font_semibold()).child(name))
-        .when(b.ahead > 0, e => e.child(div().flex_none().text_size(10.5).text_color(t.ansi2).child(`↑${b.ahead}`)))
-        .when(b.behind > 0, e => e.child(div().flex_none().text_size(10.5).text_color(t.ansi4).child(`↓${b.behind}`)));
+        .when(b.ahead > 0, e => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`↑${b.ahead}`)))
+        .when(b.behind > 0, e => e.child(div().flex_none().text_size(11).text_color(t.ansi4).child(`↓${b.behind}`)));
     };
     const group = (kind, title) => {
       const list = this.branches[kind].filter(b => (!query || b.name.toLowerCase().includes(query)) && (!this.tree.mine || b.head || this.mine?.has(b.ref))), open = !closed.has(kind);
@@ -903,7 +903,7 @@ export default class GitPanel extends View {
           ? this.treeRow(`d-${r.id}`, r.depth, r.open, t).on_click((_e, cx) => this.toggle(this.closed, r.id, cx))
             .child(folderIcon()).child(div().flex_1().min_w(0).truncate().child(r.name))
           : branch(r.item, r.name, r.depth)),
-        ...(rows.length > 400 ? [div().px(24).py(4).text_size(11).text_color(t.dim).child("More: use the filter above")] : []),
+        ...(rows.length > 400 ? [div().px(24).py(4).text_size(11.5).text_color(t.dim).child("More: use the filter above")] : []),
       ];
     };
     const all = [...group("local", "Local"), ...group("remote", "Remote"), ...(this.tree.tags ? group("tag", "Tags") : [])];
@@ -943,25 +943,25 @@ export default class GitPanel extends View {
     return row.when(!graph, e => e.pl(12))
       .children(graph ? [this.graphCell(graph, commit.hash === this.head, t)] : [])
       .child(div().flex_1().min_w(0).truncate().when(commit.parents.length > 1, e => e.text_color(t.muted)).child(commit.subject || "(no message)"))
-      .children(labels.slice(0, room).map(r => div().flex_none().max_w(Math.max(70, Math.min(170, width * 0.2))).truncate().px(5).rounded(4).text_size(10.5).bg(tone[r.kind] + "22").text_color(tone[r.kind]).when(Boolean(r.head), e => e.font_semibold()).child(r.name)))
-      .when(labels.length > room, e => e.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${labels.length - room}`)))
-      .when(v.hash && width > 340, e => e.child(div().w(64).flex_none().text_size(12).text_color(t.dim).child(short(commit.hash))))
-      .when(v.author && width > 420, e => e.child(div().w(110).flex_none().truncate().text_size(12).text_color(t.muted).child(commit.author)))
-      .when(v.date && width > 540, e => e.child(div().w(116).flex_none().truncate().text_size(12).text_color(t.dim).child(when(commit.at))));
+      .children(labels.slice(0, room).map(r => div().flex_none().max_w(Math.max(70, Math.min(170, width * 0.2))).truncate().px(5).rounded(4).text_size(11).bg(tone[r.kind] + "22").text_color(tone[r.kind]).when(Boolean(r.head), e => e.font_semibold()).child(r.name)))
+      .when(labels.length > room, e => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`+${labels.length - room}`)))
+      .when(v.hash && width > 340, e => e.child(div().w(64).flex_none().text_size(12.5).text_color(t.dim).child(short(commit.hash))))
+      .when(v.author && width > 420, e => e.child(div().w(110).flex_none().truncate().text_size(12.5).text_color(t.muted).child(commit.author)))
+      .when(v.date && width > 540, e => e.child(div().w(116).flex_none().truncate().text_size(12.5).text_color(t.dim).child(when(commit.at))));
   }
 
   searchBox(input, t, bad = false) {
     return h_flex().h(26).min_w(0).px(8).gap(6).items_center().rounded(6).border_1().border_color(bad ? t.ansi1 : t.border)
       .child(svg(icon("search")).size(12).flex_none().text_color(t.dim))
-      .child(Input.new(input).h_full().flex_1().text_size(12).text_color(t.foreground));
+      .child(Input.new(input).h_full().flex_1().text_size(12.5).text_color(t.foreground));
   }
   log(t, width) {
-    const option = (id, label, tip) => div().id(`so-${id}`).h(20).px(4).flex().flex_none().items_center().rounded(4).text_size(11.5).cursor_pointer().tooltip(tip).text_color(this.look[id] ? t.foreground : t.dim)
+    const option = (id, label, tip) => div().id(`so-${id}`).h(20).px(4).flex().flex_none().items_center().rounded(4).text_size(12).cursor_pointer().tooltip(tip).text_color(this.look[id] ? t.foreground : t.dim)
       .when(this.look[id], e => e.bg(t.accent + "3c")).when(!this.look[id], e => e.hover(s => s.bg(t.hover))).on_click((_e, cx) => this.setLook({ [id]: !this.look[id] }, cx)).child(label);
     return v_flex().flex_1().min_w(0).min_h(0).h_full()
       .child(h_flex().h(HEAD).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border)
         .child(this.searchBox(this.search, t, this.badPattern).pr(3).w(Math.max(120, Math.min(300, width - 126))).child(option("regex", ".*", "Regular Expression")).child(option("match", "Cc", "Match Case")))
-        .children(this.history ? [h_flex().h(24).min_w(0).max_w(260).px(7).gap(5).items_center().rounded(5).bg(t.raised).text_size(12)
+        .children(this.history ? [h_flex().h(24).min_w(0).max_w(260).px(7).gap(5).items_center().rounded(5).bg(t.raised).text_size(12.5)
           .child(svg(icon("clock")).size(12).flex_none().text_color(t.muted)).child(div().id("history-of").min_w(0).truncate().tooltip(this.history.path).child(this.history.path.split("/").pop()))
           .child(div().id("history-x").flex_none().p(2).rounded(4).cursor_pointer().tooltip("Show All Commits").hover(s => s.bg(t.hover)).on_click((_e, cx) => { const hash = this.selected; this.history = null; this.shownFile = null; this.prepare(async cx => { await this.reloaded(cx); this.goTo(hash, cx); }, cx); cx.notify(); }).child(svg(icon("x")).size(11).text_color(t.muted)))] : [])
         .child(div().flex_1()).child(this.logTools(t)))
@@ -985,7 +985,7 @@ export default class GitPanel extends View {
       .on_mouse_down("right", () => { this.shownFile = f.path; this.pending = this.fileMenu([f]); })
       .child(fileIcon(name))
       .child(div().flex_1().min_w(0).truncate().text_color(tone).when(f.status === "D", e => e.line_through()).child(name))
-      .when(f.status === "U", e => e.child(div().flex_none().text_size(11).text_color(t.ansi1).child("conflict")));
+      .when(f.status === "U", e => e.child(div().flex_none().text_size(11.5).text_color(t.ansi1).child("conflict")));
   }
 
   // The repository, its folders, then files.
@@ -994,13 +994,13 @@ export default class GitPanel extends View {
     const count = n => `${n} file${n === 1 ? "" : "s"}`, open = !this.closedDirs.has("root");
     const folder = (id, name, depth, isOpen, list) => this.treeRow(`fd-${id}`, depth, isOpen, t).on_click((_e, cx) => this.toggle(this.closedDirs, id, cx)).on_mouse_down("right", () => { this.pending = this.fileMenu(list); })
       .child(folderIcon(!depth))
-      .child(div().min_w(0).truncate().child(name)).child(div().flex_none().text_size(11.5).text_color(t.dim).child(count(list.length)));
+      .child(div().min_w(0).truncate().child(name)).child(div().flex_none().text_size(12).text_color(t.dim).child(count(list.length)));
     const rows = open ? treeRows(files, f => f.path, { closed: this.closedDirs, prefix: "root", depth: 1, compact: true }) : [];
     return [
       folder("root", this.root.split("/").pop(), 0, open, files),
       ...rows.slice(0, 600).map(r => r.dir ? folder(r.id, r.name, r.depth, r.open, r.items)
         : this.fileRow(r.item, r.name, r.depth, t)),
-      ...(rows.length > 600 ? [div().px(8).py(4).text_size(11).text_color(t.dim).child(`Showing the first 600 lines of ${files.length} files. Collapse folders to see more.`)] : []),
+      ...(rows.length > 600 ? [div().px(8).py(4).text_size(11.5).text_color(t.dim).child(`Showing the first 600 lines of ${files.length} files. Collapse folders to see more.`)] : []),
     ];
   }
 
@@ -1021,10 +1021,10 @@ export default class GitPanel extends View {
       .child(list(this.fileTree(d.files, t), d.error ?? "No differences"));
     const c = d.commit, cut = d.body.indexOf("\n"), subject = cut < 0 ? d.body : d.body.slice(0, cut), rest = cut < 0 ? "" : d.body.slice(cut + 1).trim();
     return v_flex().size_full().min_h(0)
-      .child(h_flex().h(HEAD).flex_none().px(14).items_center().border_b(1).border_color(t.border).child(div().flex_1().font_medium().child(`${d.files.length} changed file${d.files.length === 1 ? "" : "s"}`)).when(c.parents.length > 1, e => e.child(div().text_size(11).text_color(t.dim).child("merge, against first parent"))).child(this.foldTools(d.files, t)))
+      .child(h_flex().h(HEAD).flex_none().px(14).items_center().border_b(1).border_color(t.border).child(div().flex_1().font_medium().child(`${d.files.length} changed file${d.files.length === 1 ? "" : "s"}`)).when(c.parents.length > 1, e => e.child(div().text_size(11.5).text_color(t.dim).child("merge, against first parent"))).child(this.foldTools(d.files, t)))
       .child(list(this.fileTree(d.files, t), d.error ?? "No file changes"))
       .child(v_flex().id("git-message").flex_none().max_h(Math.max(90, this.size.height * 0.4)).overflow_y_scroll().p(12).gap(6).border_t(1).border_color(t.border)
-        .font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
+        .font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5)
         .child(div().font_bold().child(subject))
         .when(Boolean(rest), e => e.child(div().child(rest)))
         .child(div().pt(4).text_color(t.muted).child(`${short(c.hash)} ${c.author} <${c.email}> on ${when(c.at)}`)));
@@ -1095,7 +1095,7 @@ export default class GitPanel extends View {
         ? h_flex().relative().flex_1().min_h(0).items_stretch().children(side ? [this.branchStrip(t), ...(this.tree.hidden ? [] : [this.sidebar(t)])] : []).child(middle).child(div().w(right).flex_none().h_full().min_h(0).border_l(1).border_color(t.border).child(this.details(t)))
           .children(side && !this.tree.hidden ? [this.grip("left", left, t)] : []).child(this.grip("right", right, t))
         : v_flex().flex_1().min_h(0).child(middle).child(div().h(height * 0.4).flex_none().border_t(1).border_color(t.border).child(this.details(t)));
-    return v_flex().id("toolwindow-git").size_full().min_h(0).relative().overflow_hidden().bg(t.background).text_color(t.foreground).text_size(12.5)
+    return v_flex().id("toolwindow-git").size_full().min_h(0).relative().overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
       .track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx))
       .on_size_change((s, cx) => { const z = settings().zoom || 1; this.size = { width: s.width / z, height: s.height / z }; if (this.tab === null && !checking()) this.bind(cx); cx.notify(); })
       .on_mouse_down("right", (e, cx) => {
@@ -1111,7 +1111,7 @@ export default class GitPanel extends View {
         })
         .on_window_mouse_up("left", (_e, cx) => { if (this.drag) { this.dragEnd(); cx.notify(); } }))
       .child(this.toolbar(t, width)).child(this.strip(t))
-      .when(Boolean(this.root && this.error), e => e.child(div().px(10).py(5).text_size(12).text_color(t.ansi1).child(this.error ?? "")))
+      .when(Boolean(this.root && this.error), e => e.child(div().px(10).py(5).text_size(12.5).text_color(t.ansi1).child(this.error ?? "")))
       .child(body)
       .child(this.statusBar(t));
   }
