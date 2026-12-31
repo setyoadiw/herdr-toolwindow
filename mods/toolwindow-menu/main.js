@@ -15,8 +15,10 @@ import { copy, cut, paste, selectionOf, ownSelection, splitTab } from "./edit.js
 const own = name => `mods/toolwindow-menu/${name}.svg`;
 
 // Done by the tab bar, as this menu closes: { id, place } splits and moves, { id, terminal? } unsplits,
-// { hide, id, terminal } hides. Only the sidebar ends what runs in a terminal.
+// { hide, id, terminal } hides. Only the sidebar ends an agent or a running program; a shell at its
+// prompt closes.
 const move = what => () => { setShared("toolwindow-move", what); run("toolwindow-tabs.move"); };
+const busy = p => Boolean(p.terminal) && !p.program?.shell;
 const split = tab => panes().filter(p => p.tab === tab).length;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -73,7 +75,7 @@ function items(p, git) {
             ]
           : []),
         ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
-        ...(inTab ? [term ? [split(inTab.tab) > 1 ? "Hide pane" : "Hide tab", move({ hide: true, id: inTab.tab, terminal: tg.terminal }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close pane", "pane.close", { pane: tg.pane }]] : []),
+        ...(inTab ? [busy(inTab) ? [split(inTab.tab) > 1 ? "Hide pane" : "Hide tab", move({ hide: true, id: inTab.tab, terminal: tg.terminal }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
     case "tab": {
@@ -86,7 +88,7 @@ function items(p, git) {
         ["Split Down", () => splitTab(tg.id, "down"), {}, { icon: "mods/pane/split-down.svg" }],
         ["Split and Move Down", move({ id: tg.id, place: "down" }), {}, { off, icon: null }],
         ...(count > 1 ? [[count > 2 ? "Unsplit All" : "Unsplit", move({ id: tg.id }), {}, { icon: null }]] : []),
-        panes().some(p => p.tab === tg.id && p.terminal) ? ["Hide", move({ hide: true, id: tg.id, whole: true }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close", "tab.close", { id: tg.id }],
+        panes().some(p => p.tab === tg.id && busy(p)) ? ["Hide", move({ hide: true, id: tg.id, whole: true }), {}, { icon: "mods/workspace-chrome/minus.svg", line: true }] : ["Close", "tab.close", { id: tg.id }],
       ];
     }
     case "space":

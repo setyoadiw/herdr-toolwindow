@@ -46,10 +46,12 @@ export async function unsplit({ id, terminal }, cx) {
   if (!terminal) run("tab.select", { id });
 }
 
-export const hasTerminal = id => panes().some(p => p.tab === id && p.terminal);
-// A tab of only files or diffs has nothing running: that one closes.
+// An agent or a running program is worth keeping. A shell at its prompt isn't, nor a file or a diff:
+// those close.
+const busy = p => Boolean(p.terminal) && !p.program?.shell;
+export const keeps = id => panes().some(p => p.tab === id && busy(p));
 export function hideTab(id) {
-  if (!hasTerminal(id)) return run("tab.close", { id });
+  if (!keeps(id)) return run("tab.close", { id });
   const space = spaces().find(s => s.tabs.some(t => t.id === id));
   if (space?.tabs.some(t => t.id !== id && !t.settled)) return run("tab.settle", { id });
   notify({ title: "The only tab can't be hidden", body: "There's no other tab to show in this space. To close it, right-click the agent or the space in the sidebar.", level: "info" });
@@ -57,7 +59,10 @@ export function hideTab(id) {
 // One pane of a split tab goes to a hidden tab of its own.
 export async function hidePane({ id, terminal }, cx) {
   if (panes().filter(p => p.tab === id).length < 2) return hideTab(id);
-  const name = panes().find(p => p.terminal === terminal)?.name, tab = await relocate(terminal, id, "tab", cx);
+  const pane = panes().find(p => p.terminal === terminal);
+  if (!pane) return;
+  if (!busy(pane)) return run("pane.close", { pane: pane.pane });
+  const name = pane.name, tab = await relocate(terminal, id, "tab", cx);
   if (!tab || tab === id) return;
   run("tab.rename", { id: tab, name: name ?? "" });
   run("tab.select", { id });

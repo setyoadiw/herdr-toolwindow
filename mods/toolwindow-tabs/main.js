@@ -4,7 +4,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
-import { moveTarget, moveBeside, unsplit, hasTerminal, hideTab, hidePane } from "./move.js";
+import { moveTarget, moveBeside, unsplit, keeps, hideTab, hidePane } from "./move.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -344,10 +344,10 @@ export default class Tabs extends View {
         .when(!squeeze && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
-          .accessibility_label(hasTerminal(c.id) ? "Hide tab" : "Close tab").tooltip(hasTerminal(c.id) ? "Hide tab (it keeps running)" : "Close tab")
+          .accessibility_label(keeps(c.id) ? "Hide tab" : "Close tab").tooltip(keeps(c.id) ? "Hide tab (it keeps running)" : "Close tab")
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); hideTab(c.id); })
           // A minus hides, as in an IDE's tool windows; an x closes.
-          .child(svg(hasTerminal(c.id) ? "mods/workspace-chrome/minus.svg" : "mods/pane/close.svg").size(12))));
+          .child(svg(keeps(c.id) ? "mods/workspace-chrome/minus.svg" : "mods/pane/close.svg").size(12))));
       return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
         .when(c.active && !compact, el => el.px(9))
         // A rename or status dot on this or an earlier tab can push the active one out.
