@@ -48,9 +48,9 @@ export class ProjectPanel {
   close() { this.watching?.cancel(); this.watching = null; this.closedNow = true; this.code?.release(); }
 
   reset(key) {
-    if (this.root) this.saved.set(this.id(), { folders: this.folders, closed: this.closed, selected: this.selected, last: this.last, file: this.file });
+    if (this.root) this.saved.set(this.id(), { folders: this.folders, closed: this.closed, selected: this.selected, file: this.file });
     this.key = key; this.root = null; this.repo = false; this.entries = new Map(); this.marks = { files: new Map(), ignored: new Set() }; this.markText = null;
-    this.folders = new Set(); this.closed = new Set(); this.selected = null; this.last = null;
+    this.folders = new Set(); this.closed = new Set(); this.selected = null;
     this.error = null; this.note = null; this.menu = null; this.loading = false; this.dirty = false; this.due = 0; this.calm = 0; this.typed = "";
     this.watching?.cancel(); this.watching = null;
     this.open(null);
@@ -220,21 +220,15 @@ export class ProjectPanel {
     cx.notify();
   }
 
-  // The file "Select Opened File" goes to: the one in the shown tab, however it was opened,
-  // else the last one seen, else the newest one still open in this space.
+  // The file "Select Opened File" goes to: the one in the shown tab, however it was opened.
+  // None while a terminal or an agent is shown.
   opened() {
     if (!this.root) return null;
-    const slashes = path => path.replace(/\\/g, "/").replace(/\/$/, ""), top = `${slashes(this.root)}/`;
-    const file = r => {
-      const { root, on, file } = r?.target ?? {};
-      if (!root || !file?.path || (on ?? null) !== (this.on ?? null)) return null;
-      const full = `${slashes(root)}/${file.path}`;
-      return full.startsWith(top) ? full.slice(top.length) : null;
-    };
-    const tabs = spaces().find(s => s.active)?.tabs ?? [], records = Object.values(store.tabs), shown = tabs.find(t => t.active)?.id;
-    const now = shown && file(records.find(r => r.tab === shown));
-    if (now) this.last = now;
-    return this.last ?? records.filter(r => tabs.some(t => t.id === r.tab)).map(file).filter(Boolean).pop() ?? null;
+    const tab = spaces().find(s => s.active)?.tabs.find(t => t.active)?.id, r = tab && Object.values(store.tabs).find(r => r.tab === tab);
+    const { root, on, file } = r?.target ?? {};
+    if (!root || !file?.path || (on ?? null) !== (this.on ?? null)) return null;
+    const slashes = path => path.replace(/\\/g, "/").replace(/\/$/, ""), top = `${slashes(this.root)}/`, full = `${slashes(root)}/${file.path}`;
+    return full.startsWith(top) ? full.slice(top.length) : null;
   }
   reveal(path, cx) {
     this.later(async () => {
@@ -253,7 +247,6 @@ export class ProjectPanel {
   open(path, cx) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null; this.text = undefined;
     if (!path) return;
-    this.last = path;
     this.peek(cx); cx.notify();
   }
 
@@ -316,7 +309,7 @@ export class ProjectPanel {
         const up = []; for (let p = parent(path); p; p = parent(p)) up.unshift(p);
         await this.load(["", ...(dir ? [dir] : [])], still); if (!still()) return;
         await this.unfold(up); if (!still()) return;
-        this.pick(path); if (!folder) this.last = path;
+        this.pick(path);
         this.redraw(cx);
       }, cx) }, cx);
   }
@@ -328,7 +321,7 @@ export class ProjectPanel {
         moveTabs(root, row.path, to);
         if (!still()) return;
         const move = p => p === row.path ? to : p.startsWith(row.path + "/") ? to + p.slice(row.path.length) : p;
-        this.folders = new Set([...this.folders].map(move)); this.selected = to; if (this.last) this.last = move(this.last);
+        this.folders = new Set([...this.folders].map(move)); this.selected = to;
         for (const p of [...this.entries.keys()]) if (p === row.path || p.startsWith(row.path + "/")) this.entries.delete(p);
       }, cx); } }, cx);
   }
@@ -338,7 +331,7 @@ export class ProjectPanel {
         await this.disk.recycle(this.full(row.path));
         if (!still()) return;
         for (const p of [...this.folders]) if (p === row.path || p.startsWith(row.path + "/")) { this.folders.delete(p); this.entries.delete(p); }
-        this.selected = null; if (this.last === row.path || this.last?.startsWith(row.path + "/")) this.last = null;
+        this.selected = null;
       }, cx) }, cx);
   }
 
@@ -385,7 +378,7 @@ export class ProjectPanel {
   go(path) { this.selected = path; const at = this.rows().findIndex(r => r.path === path); if (at >= 0) this.scroll.scroll_to_item(at); }
   // Opens a file as a double-click does: to edit, or as a preview where that can't be.
   show(row, cx) { if (row.mark === "D") this.diff(row.path, cx); else if (canEdit(this.on)) this.edit(row.path); else this.open(row.path, cx); }
-  edit(path) { this.last = path; openEditor({ cwd: location().cwd, on: this.on ?? null, root: this.root }, path); }
+  edit(path) { openEditor({ cwd: location().cwd, on: this.on ?? null, root: this.root }, path); }
 
   // ---- drawing
 
