@@ -7,7 +7,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 ## What you get
 
 - **Your agents and terminals** stay in the middle, with Herdr's own tabs
-- **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Fold the cards you don't need
+- **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Agents that need you move to the top of their card, and a click on "needs you" opens the next one. Each card shows its branch and number of changed files. Fold the cards you don't need: they still say how many agents need you, work or are done
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs

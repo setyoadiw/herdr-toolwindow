@@ -47,6 +47,23 @@ function labelsFor(list) {
   return labels;
 }
 
+// A title for two lines of `cols` letters, ending in "…" when it's longer. Text widths can't be
+// measured here, so this goes by the usual letter; the row cuts what is still too long.
+export function twoLines(text, cols) {
+  let line = 1, used = 0, out = "";
+  for (const word of text.split(/(?<=\s)/)) {
+    if (used && used + word.trimEnd().length > cols) { line++; used = 0; }
+    const room = (3 - line) * cols - used;
+    if (line > 2 || word.trimEnd().length > room) {
+      const rest = line > 2 ? "" : [...word].slice(0, Math.max(0, room - 1)).join("");
+      return `${(out + rest).trimEnd()}…`;
+    }
+    out += word; used += word.length;
+    while (used > cols && line < 2) { line++; used -= cols; }
+  }
+  return out;
+}
+
 function age(ms) {
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return "<1m";
@@ -189,7 +206,7 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
-  row(t, a, { label, detail }, members, now, folded, forced, fill) {
+  row(t, a, { label, detail }, members, now, folded, forced, fill, width) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -199,9 +216,12 @@ export class AgentList {
     const pic = appIcon(a.program, 16, t);
     const tone = a.status === "idle" ? t.dim : t[a.status] ?? t.dim;
     const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    // What the icon, the paddings and the marks beside the title leave, in letters.
+    const cols = Math.max(12, Math.floor((width - 78 - (a.pinned ? 16 : 0) - (members.length ? 32 : 0)) / 6.6));
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).relative().h(42).px(6).gap(10).rounded(7).flex_none().items_center()
+    return h_flex().id(`agent-${a.address}`).relative().min_h(42).py(5).px(6).gap(10).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(tint(fill, "29")))
+      .when(!a.focused && a.status === "blocked", el => el.bg(tint(t.blocked, "1a")))
       .when(!a.focused, el => el.hover(s => s.bg(t.hover))).cursor_pointer()
       .tooltip([a.space_name, title].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
@@ -215,28 +235,39 @@ export class AgentList {
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))
         .child(div().absolute().right(-3).bottom(-3).size(11).rounded_full().border(2).border_color(cardBg(t)).bg(tone)))
       .child(v_flex().flex_1().min_w(0).gap(1)
-        .child(h_flex().min_w(0).items_center().gap(5)
-          .child(div().min_w(0).truncate().line_height(1.3).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
-          .when(a.pinned, el => el.child(svg("mods/workspace-chrome/pin.svg").size(11).flex_none().text_color(t.dim))))
-        .child(div().min_w(0).truncate().line_height(1.3).text_size(11).text_color(tone)
-          .when(a.status === "blocked", el => el.font_medium())
-          .child([WORDS[a.status], duration].filter(Boolean).join(" · "))))
+        .child(h_flex().min_w(0).items_start().gap(5)
+          .child(div().min_w(0).whitespace_normal().max_h(34).overflow_hidden().line_height(1.3).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(twoLines(title, cols)))
+          .when(a.pinned, el => el.child(svg("mods/workspace-chrome/pin.svg").size(11).mt(3).flex_none().text_color(t.dim))))
+        // The pin sits on this line, so pointing at a row never wraps its title anew.
+        .child(h_flex().h(14).min_w(0).items_center().gap(4)
+          .child(div().flex_1().min_w(0).truncate().line_height(1.3).text_size(11).text_color(tone)
+            .when(a.status === "blocked", el => el.font_medium())
+            .child([WORDS[a.status], duration].filter(Boolean).join(" · ")))
+          .when(this.hovered === a.address, el => el.child(this.pin(t, a)))))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
         .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
-        .when(folded, btn => btn.child(String(members.length)))))
-      .when(this.hovered === a.address, el => el.child(
-        div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
-          .hover(s => s.bg(t.hover).text_color(t.foreground))
-          .tooltip(a.pinned ? "Unpin" : "Pin to the top of its space")
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            this.togglePin(a, cx);
-          })
-          .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))));
+        .when(folded, btn => btn.child(String(members.length)))));
+  }
+
+  pin(t, a) {
+    return div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
+      .hover(s => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(a.pinned ? "Unpin" : "Pin to the top of its space")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.togglePin(a, cx);
+      })
+      .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13));
+  }
+
+  // Opens the next agent that needs you, in the order of the list, starting over after the last.
+  nextWaiting() {
+    const list = this.waiting ?? [], at = list.indexOf(focused()?.pane);
+    if (list.length) run("pane.focus", { pane: list[(at + 1) % list.length] });
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, fill) {
@@ -252,8 +283,8 @@ export class AgentList {
       .child(mark(t, status, true));
   }
 
-  // Space id -> { rows, count, status }: the agents drawn under each space. `order`: the spaces as listed; `fills`: their colors.
-  bySpace(t, rail, order, fills) {
+  // Space id -> { rows, count, status, tally }: the agents drawn under each space. `order`: the spaces as listed; `fills`: their colors.
+  bySpace(t, rail, order, fills, width) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
     const list = agents().map(agent => {
@@ -288,10 +319,12 @@ export class AgentList {
     this.track(list, now);
     const at = new Map(order.map((id, i) => [id, i]));
     const place = a => at.get(a.space) ?? order.length;
-    // In a space: pinned ones, then the order of its tabs.
+    const asks = a => Number(status(a) === "blocked");
+    // In a space: those that need you, pinned ones, then the order of its tabs.
     const ordered = list.filter(a => a.pinned || !nested.has(a.address)).map((a, i) => ({ a, i }))
-      .sort((x, y) => place(x.a) - place(y.a) || Number(Boolean(y.a.pinned)) - Number(Boolean(x.a.pinned)) || x.i - y.i).map(({ a }) => a);
+      .sort((x, y) => place(x.a) - place(y.a) || asks(y.a) - asks(x.a) || Number(Boolean(y.a.pinned)) - Number(Boolean(x.a.pinned)) || x.i - y.i).map(({ a }) => a);
     setAgentOrder(ordered.map(a => a.address));
+    this.waiting = [...new Set([...ordered, ...list])].filter(a => a.status === "blocked").map(a => a.pane);
     const titles = labelsFor(ordered), shown = focused()?.agent, choices = helperChoices(), out = new Map();
     for (const a of ordered) {
       if (!out.has(a.space)) out.set(a.space, { agents: [], rows: [], count: 0, status: null, focused: -1 });
@@ -299,7 +332,9 @@ export class AgentList {
     }
     for (const group of out.values()) {
       group.count = group.agents.length;
-      group.status = mostUrgent(group.agents.map(status));
+      const states = group.agents.map(status);
+      group.status = mostUrgent(states);
+      group.tally = ["blocked", "working", "done"].map(s => [s, states.filter(x => x === s).length]).filter(([, n]) => n);
       group.agents.forEach((a, i) => {
         if (a.focused) group.focused = group.rows.length;
         // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
@@ -315,7 +350,7 @@ export class AgentList {
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-        group.rows.push(this.row(t, a, titles.get(a.address), kids, now, folded, forced, fill),
+        group.rows.push(this.row(t, a, titles.get(a.address), kids, now, folded, forced, fill, width),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, fill))));
       });
     }

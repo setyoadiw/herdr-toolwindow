@@ -67,6 +67,8 @@ export function makeState(io) {
     look: (root, on, sleep, fresh = false) => share(looks, place(root, on), fresh, () => check(root, on), sleep),
     // Is there something a panel that last saw `id` should fetch?
     news(root, on, id) { const l = looks.get(place(root, on)); return !l || old(l) || (settled(l) && l.id !== id); },
+    // The last answer's files while it's still recent, else null. Never runs git.
+    recent(root, on) { const l = looks.get(place(root, on)); return l?.value && !old(l) ? l.value.status : null; },
     status(root, on) { return looks.get(place(root, on))?.value?.status ?? null; },
   };
 }

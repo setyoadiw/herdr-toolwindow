@@ -60,7 +60,8 @@ export default class SheetSide extends View {
     const needs = list.filter(a => a.status === "blocked").length;
     return h_flex().gap(6).items_center().child("Spaces")
       .when(list.length > 0 && !needs, el => el.child(div().text_color(t.dim).opacity(0.8).child(`· ${list.length} agent${list.length === 1 ? "" : "s"}`)))
-      .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
+      .when(needs > 0, el => el.child(div().id("sheet-needs-you").px(5).py(1).rounded(5).text_color(t.blocked).cursor_pointer()
+        .hover(s => s.bg(t.hover)).tooltip(needs === 1 ? "Go to it" : "Go to the next one").on_click(() => this.agents.nextWaiting()).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 
   heading(t, title) {
@@ -102,7 +103,7 @@ export default class SheetSide extends View {
   spaceList(t, narrow, mac, width) {
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
-    const spaceRows = this.spaces.rows(t, narrow, allSpaces, this.agents);
+    const spaceRows = this.spaces.rows(t, narrow, allSpaces, this.agents, width);
     // Only for another space or agent: rows that come and go elsewhere don't move the list.
     const active = [allSpaces.find(s => s.active)?.id, focused()?.pane, this.spaces.activeAt >= 0].join();
     if (active !== this.revealed || this.narrow !== narrow) {

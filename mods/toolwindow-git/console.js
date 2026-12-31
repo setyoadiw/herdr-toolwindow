@@ -25,8 +25,8 @@ export async function exec(program, args, options = {}) {
   finally { entry.running = false; entry.ms = Date.now() - entry.at; store.version++; if (!quiet) store.changes = (store.changes ?? 0) + 1; }
 }
 
-// The one check of a repository that all panels use.
-export const repo = makeState({ exec, read: (path, on) => readTextFile(path, { on }), changes: () => store.changes ?? 0, now: () => Date.now() });
+// The one check of a repository that all panels use. The sidebar reads it from the store.
+export const repo = store.repo = makeState({ exec, read: (path, on) => readTextFile(path, { on }), changes: () => store.changes ?? 0, now: () => Date.now() });
 
 const LINE = 19, PAD = 12, SIZE = 12.5;
 export class Console {

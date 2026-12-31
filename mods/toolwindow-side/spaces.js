@@ -2,7 +2,7 @@
 // card with its agents in it (agents.js).
 // Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Click to
+// its first terminal is in now: branch, ahead/behind, changed files. Click to
 // switch, right-click for its menu, drag to reorder.
 
 import { div, svg } from "gpui-kit";
@@ -53,6 +53,14 @@ const FALLBACK = 60000;
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
+// Repos whose changed files are counted together: this reads the whole folder, so fewer.
+const COUNTS_AT_ONCE = 2;
+// The same question the Git panel asks, so both show the same number.
+const STATUS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"];
+// "?? folder/" is a repository of its own, such as a worktree: not a change here.
+export const countFiles = out => out.split("\0").filter(e => e && !(e.startsWith("??") && e.endsWith("/"))).length;
+// The Git panel's last answer for a repo while it's recent; null without that panel.
+const fromGitPanel = (top, on) => globalThis.gitConsole?.repo?.recent?.(top, on) ?? null;
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
 async function both(a, b) {
@@ -110,6 +118,9 @@ export class SpaceList {
   constructor(cx, persist) {
     this.persist = persist;
     this.git = {}; // location key -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.files = {}; // location key -> { count, seen, cost, at }: its changed files
+    this.toCount = new Set(); // locations whose files to count next
+    this.counting = 0;
     this.checked = {}; // location key -> when it was last looked at
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
@@ -150,7 +161,8 @@ export class SpaceList {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes(), ms);
     if (due.size) this.refreshGit(due, cx);
-    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now, ms)) cx.notify();
+    const news = this.hearGitPanel();
+    if (news || sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now, ms)) cx.notify();
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -166,6 +178,8 @@ export class SpaceList {
     for (const k of Object.keys(this.git)) if (!keys.has(k)) {
       delete this.git[k];
       delete this.checked[k];
+      delete this.files[k];
+      this.toCount.delete(k);
       this.unsure.delete(k);
     }
     const repos = new Set(Object.values(this.git).filter(Boolean).map((g) => g.repo));
@@ -293,6 +307,45 @@ export class SpaceList {
     });
   }
 
+  // While the Git panel watches a repo, its answers are used as they come. True when a number changed.
+  hearGitPanel() {
+    let news = false;
+    for (const [key, g] of Object.entries(this.git)) {
+      const out = g && fromGitPanel(g.top, JSON.parse(key)[0]), was = this.files[key];
+      if (typeof out !== "string" || out === was?.seen) continue;
+      const count = countFiles(out);
+      this.files[key] = { ...was, count, seen: out };
+      if (count !== was?.count) news = true;
+    }
+    return news;
+  }
+
+  // Counts changed files apart from the branch, which must not wait for a big folder.
+  countLater(key, cx) {
+    this.toCount.add(key);
+    if (this.counting >= COUNTS_AT_ONCE) return;
+    this.counting++;
+    cx.spawn(async cx => {
+      try {
+        while (this.toCount.size) {
+          const [key] = this.toCount;
+          this.toCount.delete(key);
+          const g = this.git[key], was = this.files[key], began = Date.now(), [on] = JSON.parse(key);
+          // A slow one is counted less often: at most a fifth of the time goes to it.
+          if (!g || fromGitPanel(g.top, on) !== null || (was?.cost > 1000 && began - was.at < was.cost * 5)) continue;
+          try {
+            const r = await exec("git", STATUS, { cwd: g.top, on });
+            if (!this.git[key]) continue;
+            const at = Date.now();
+            // Unknown isn't "none": no number then.
+            this.files[key] = { count: r.code === 0 ? countFiles(r.stdout) : null, seen: null, cost: at - began, at };
+          } catch { if (this.git[key]) this.files[key] = { count: null, seen: null, cost: Date.now() - began, at: Date.now() }; }
+          if (this.files[key]?.count !== was?.count) cx.notify();
+        }
+      } finally { this.counting--; }
+    });
+  }
+
   // One place's git: branch, ahead/behind, its repo.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
@@ -321,8 +374,9 @@ export class SpaceList {
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, top, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       this.git[key] = info;
+      this.countLater(key, cx);
       if (!on) this.watch(repo, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
@@ -370,7 +424,7 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
         this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null };
+      return { w, i, g: this.git[key] ?? null, files: this.files[key]?.count ?? 0 };
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
@@ -412,15 +466,15 @@ export class SpaceList {
   }
 
   // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed, sp, ms, colors, agentList) {
+  grouped(t, collapsed, sp, ms, colors, agentList, width) {
     const rows = this.ordered(sp, ms), groups = agentList.bySpace(t, collapsed, rows.map(r => r.w.id),
-      new Map(rows.map(r => [r.w.id, markFill(t, colors[r.w.id])])));
+      new Map(rows.map(r => [r.w.id, markFill(t, colors[r.w.id])])), width);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
       const group = groups.get(r.w.id), open = !this.closed.has(r.w.id);
       const inside = group && open ? group.rows : [];
-      return collapsed ? [this.compact(r, t, fill), ...inside] : this.card([this.row(r, t, fill, fromIndex, sp, group, open), ...inside], r.w, t, fill);
+      return collapsed ? [this.compact(r, t, fill), ...inside] : this.card([this.row(r, t, fill, fromIndex, sp, group, open), ...inside], r.w, t, fill, group?.status === "blocked");
     };
     // The row to keep in view: the agent in use, else its space.
     const activeRow = list => {
@@ -512,11 +566,9 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one. When the row is full, it
-  // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
+  // Under the name: "herdr \u00b7 spike \u21912 \u21931    3 changed". The repo goes when the
+  // name already says it. The branch gives way when the line is full.
+  gitLine(g, files, tree, name, t) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -525,20 +577,32 @@ export class SpaceList {
       const text = a.toLowerCase();
       return text === fullName || text === label;
     };
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    const where = [repo, raw].filter(Boolean).join(" \u00b7 ");
     return h_flex()
-      .flex_auto()
-      .min_w(where ? SIDE_MIN : 0)
+      .h(16)
+      .pl(28)
+      .pr(4)
+      .min_w(0)
       .gap(5)
-      .justify_end()
       .items_center()
-      .text_size(11.5)
+      .text_size(11)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
+      .child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none())
+      .child(div().min_w(0).truncate().tooltip(where).child(where))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
+      .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)))
+      .child(div().flex_1())
+      .when(files > 0, (el) => el.child(div().flex_none().text_color(t.muted).tooltip(`${files} changed file${files === 1 ? "" : "s"}`).child(`${files} changed`)));
+  }
+
+  // On a folded card: "1 needs you \u00b7 2 working". Idle agents are left to the badge.
+  tally(group, t) {
+    const words = { blocked: n => n === 1 ? "needs you" : "need you", working: () => "working", done: () => "done" };
+    return h_flex().h(16).pl(28).min_w(0).gap(4).items_center().text_size(11)
+      .children(group.tally.flatMap(([s, n], i) => [
+        ...(i ? [div().flex_none().text_color(t.dim).child("\u00b7")] : []),
+        div().min_w(0).truncate().text_color(tone(t, s)).when(s === "blocked", el => el.font_medium()).child(`${n} ${words[s](n)}`)]));
   }
 
   toggle(id, cx) {
@@ -561,8 +625,8 @@ export class SpaceList {
   }
 
   // A space's card, drawn row by row: the list scrolls to its direct children, so each row stays one.
-  card(rows, w, t, fill) {
-    const edge = w.active ? tint(fill, "80") : t.border;
+  card(rows, w, t, fill, waiting) {
+    const edge = waiting ? tint(t.blocked, "b3") : w.active ? tint(fill, "80") : t.border;
     return rows.map((row, i) => {
       const first = i === 0, last = i === rows.length - 1;
       return v_flex().flex_none().px(3).bg(cardBg(t)).border_l(1).border_r(1).border_color(edge)
@@ -580,7 +644,7 @@ export class SpaceList {
       .child(tree ? svg("mods/workspace-chrome/branch.svg").size(12).text_color(fill) : emoji ?? ([...w.name][0]?.toUpperCase() ?? "?"));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp, group, open) {
+  row({ w, i, g, files, tree }, t, fill, fromIndex, sp, group, open) {
     const active = w.active, on = active && !(group && open && group.focused >= 0); // the agent in use is lit instead
     const emoji = EMOJI.exec(w.name)?.[0];
     return v_flex()
@@ -588,7 +652,8 @@ export class SpaceList {
       .id(`space-${w.id}`)
       .pl(5)
       .pr(4)
-      .h(32)
+      .min_h(32)
+      .py(6)
       .flex_none()
       .justify_center()
       .rounded(7)
@@ -629,15 +694,16 @@ export class SpaceList {
         h_flex()
           .gap(8)
           .items_center()
+          .h(20)
           .child(this.tile(w, tree, fill, 20))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(active ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(div().flex_1().min_w(SIDE_MIN).truncate().font_medium().text_color(active ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .when(Boolean(group), el => el.child(div().flex_none().px(7).py(1).rounded_full()
             .bg(tint(fill, "24")).text_size(11).text_color(fill).child(String(group?.count ?? ""))))
-          // Open, its agents say it themselves.
-          .when(Boolean(group) && !open && group?.status !== "idle", el => el.child(mark(t, group?.status, true)))
           .child(this.arrow(w, group, open, t)),
-      );
+      )
+      .when(Boolean(g), el => el.child(this.gitLine(g, files, tree, w.name, t)))
+      // Open, its agents say it themselves.
+      .when(!open && group?.tally.length > 0, el => el.child(this.tally(group, t)));
   }
 
   compact({ w }, t, fill) {
@@ -659,7 +725,7 @@ export class SpaceList {
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
-  rows(t, collapsed, sp, agentList) {
+  rows(t, collapsed, sp, agentList, width) {
     const ms = machines();
     const colors = { ...(shared("space.colors") ?? {}) };
     let changed = false;
@@ -684,6 +750,6 @@ export class SpaceList {
       changed = true;
     }
     if (changed) setShared("space.colors", colors);
-    return this.grouped(t, collapsed, sp, ms, colors, agentList);
+    return this.grouped(t, collapsed, sp, ms, colors, agentList, width);
   }
 }
