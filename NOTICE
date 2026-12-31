@@ -14,8 +14,9 @@ Herdr (https://github.com/herdrdev/herdr-app), Apache License 2.0
   sidebar.js and SVG files are unchanged.
   mods/toolwindow-side is changed from Herdr 0.1.21's "sheet-side" mod: main.js,
   agents.js and spaces.js show each space as a card with its agents and Git
-  state in it, and mod.json has another title. menus.js adds the menu
-  that starts a terminal or an agent in a space. Its sidebar.js is unchanged.
+  state in it, and mod.json has another title. menus.js adds the menus
+  that start a terminal or an agent in a space and that manage an agent;
+  restart.svg is new. Its sidebar.js is unchanged.
 
 IntelliJ IDEA Community (https://github.com/JetBrains/intellij-community),
 Copyright (C) JetBrains s.r.o., Apache License 2.0

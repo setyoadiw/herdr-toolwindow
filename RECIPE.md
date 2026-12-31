@@ -7,7 +7,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 ## What you see
 
 - **Tabs and terminals** as in Herdr's `main` layout.
-- **Sidebar:** one list in place of Spaces and Agents. Each space is a card: a letter tile in the space's color, its name, number of agents, a + with a menu to start a terminal or any installed agent in that space's folder, and an arrow to fold it, then a line with branch, ahead/behind and changed files. A folded card adds a line such as "1 needs you · 2 working". Under it, at least 42px per agent: icon with a status dot, title on up to two lines, then status and time ("Working · 3m"). Agents that need you come first, on a red tint, and their card has a red edge; else the space in use has an edge in its color. "2 need you" beside the heading opens the next one.
+- **Sidebar:** one list in place of Spaces and Agents. Each space is a card: a letter tile in the space's color, its name, number of agents, a + with a menu to start a terminal or any installed agent in that space's folder (with "In a new worktree" ticked, Herdr's worktree window asks for a branch first), and an arrow to fold it, then a line with branch, ahead/behind and changed files. A folded card adds a line such as "1 needs you · 2 working". Under it, at least 42px per agent: icon with a status dot, title on up to two lines, then status and time ("Working · 3m"). Agents that need you come first, on a red tint, and their card has a red edge; else the space in use has an edge in its color. "2 need you" beside the heading opens the next one.
 - **Top row, 46px:** a branch button (160px) with the current branch and a chevron, then the tabs, then `Files`, `Changes` and `Devices` buttons.
 - **Right panel, 368px, 280 to 900px:** one of three views.
   - *Files:* the project as a tree, folders first, with colored 16px file icons.
@@ -41,6 +41,8 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - An image is blank while it loads, and Herdr doesn't say when it's done. Give each picture a new file, stack it on those of the last 0.6 seconds and one older, then delete the rest.
 - Device pictures belong in `data/toolwindow-devices`, not under `mods`: Herdr loads what is saved there a second time, and the older picture that shows meanwhile flickers.
 - The sidebar scrolls to its direct children, so a card is drawn row by row: only its first and last rows have round corners.
+- Two or more agents idle for over an hour share a line such as "3 idle" at the end of their card; a click shows them. Not the pinned ones, nor the one in use while folded.
+- Right-click on an agent: Rename, Pin, Restart, Close. Herdr has no restart: open a new tab with the agent's `run` from `knownAgents()`, and end the old one once the new one is live. Claude Code gets `--resume <id>` only if that conversation is saved under `~/.claude/projects`. The id is in the terminal's label `claude-resume.session` if a hook writes it, else in how it was started.
 - Text can't be measured and there is no line limit with an ellipsis: titles are cut for two lines by the usual letter width.
 - Changed files are counted when a repository's Git folder changes, an agent's turn ends or after a minute. While the Git panel watches a repository, the sidebar reads that answer from `globalThis.gitConsole.repo` and runs nothing.
 - Sizes are in points. A Mac's screen has two pixels for each, so ask the emulator for twice as many or the picture is blurry.

@@ -2,7 +2,7 @@
 // under their space, on two lines each.
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, setAgentOrder, window, layoutOptions } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, openOverlay, run, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -35,7 +35,7 @@ function labelsFor(list) {
     const live = clean(lead?.title);
     const path = /^[~/]|^[A-Za-z]:\\/.test((lead?.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
     const telling = live && live !== (lead?.terminal ?? lead?.address) && live !== program && !path && !live.includes("@") && live.toLowerCase() !== lead?.program?.key;
-    const label = tab ? ((tab.name === program || !tab.named || many) && telling ? live : tab.name) : a.title || a.program?.name || "";
+    const label = a.pane_name ? a.pane_name : tab ? ((tab.name === program || !tab.named || many) && telling ? live : tab.name) : a.title || a.program?.name || "";
     const detail = /^\d+$/.test(label) ? null : label;
     const key = JSON.stringify([a.space_name, detail]);
     seen.set(key, (seen.get(key) ?? 0) + 1);
@@ -62,6 +62,16 @@ export function twoLines(text, cols) {
     while (used > cols && line < 2) { line++; used -= cols; }
   }
   return out;
+}
+
+// Agents idle for this long share one line at the end of their card.
+const QUIET = 3600000;
+// Space id -> true while its quiet agents are shown. Read fresh, like the helper folds.
+function quietChoices() {
+  try {
+    const value = JSON.parse(localStorage.getItem("quiet.open") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
 }
 
 function age(ms) {
@@ -230,6 +240,8 @@ export class AgentList {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 260,
+        props: { menu: "agent", agent: a.address, pinned: Boolean(a.pinned) } }))
       .child(h_flex().id(`agent-icon-${a.address}`).relative().size(28).flex_none().items_center().justify_center().rounded(8).bg(t.hover)
         .child(pic ?? svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted))
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))
@@ -268,6 +280,21 @@ export class AgentList {
   nextWaiting() {
     const list = this.waiting ?? [], at = list.indexOf(focused()?.pane);
     if (list.length) run("pane.focus", { pane: list[(at + 1) % list.length] });
+  }
+
+  // "3 idle": a click shows or hides them.
+  quietRow(t, space, count, open) {
+    return h_flex().id(`quiet-${space}`).h(26).px(6).gap(10).rounded(7).flex_none().items_center().cursor_pointer()
+      .text_size(11.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(`Idle for over an hour. Click to ${open ? "hide" : "show"} them.`)
+      .on_click((_e, cx) => {
+        // Spaces that are gone leave with the next click.
+        const live = new Set(spaces().map(s => s.id)), next = Object.fromEntries(Object.entries(quietChoices()).filter(([id]) => live.has(id)));
+        if (open) delete next[space]; else next[space] = true;
+        localStorage.setItem("quiet.open", JSON.stringify(next));
+        cx.notify();
+      })
+      .child(h_flex().w(28).flex_none().justify_center().child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11)))
+      .child(`${count} idle`);
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, fill) {
@@ -320,9 +347,19 @@ export class AgentList {
     const at = new Map(order.map((id, i) => [id, i]));
     const place = a => at.get(a.space) ?? order.length;
     const asks = a => Number(status(a) === "blocked");
-    // In a space: those that need you, pinned ones, then the order of its tabs.
+    // Quiet ones: idle with all their helpers, not pinned. One alone keeps its row.
+    const shownQuiet = quietChoices(), still = new Map();
+    for (const a of list) {
+      if (a.pinned || nested.has(a.address) || status(a) !== "idle" || now - this.changed[a.address].at < QUIET) continue;
+      // Folded, the one in use stays in sight.
+      if (a.focused && !shownQuiet[a.space]) continue;
+      still.set(a.space, [...(still.get(a.space) ?? []), a.address]);
+    }
+    const quiet = new Set([...still.values()].filter(l => l.length > 1).flat());
+    // In a space: those that need you, pinned ones, the order of its tabs, then the quiet ones.
     const ordered = list.filter(a => a.pinned || !nested.has(a.address)).map((a, i) => ({ a, i }))
-      .sort((x, y) => place(x.a) - place(y.a) || asks(y.a) - asks(x.a) || Number(Boolean(y.a.pinned)) - Number(Boolean(x.a.pinned)) || x.i - y.i).map(({ a }) => a);
+      .sort((x, y) => place(x.a) - place(y.a) || asks(y.a) - asks(x.a) || Number(Boolean(y.a.pinned)) - Number(Boolean(x.a.pinned))
+        || Number(quiet.has(x.a.address)) - Number(quiet.has(y.a.address)) || x.i - y.i).map(({ a }) => a);
     setAgentOrder(ordered.map(a => a.address));
     this.waiting = [...new Set([...ordered, ...list])].filter(a => a.status === "blocked").map(a => a.pane);
     const titles = labelsFor(ordered), shown = focused()?.agent, choices = helperChoices(), out = new Map();
@@ -336,6 +373,11 @@ export class AgentList {
       group.status = mostUrgent(states);
       group.tally = ["blocked", "working", "done"].map(s => [s, states.filter(x => x === s).length]).filter(([, n]) => n);
       group.agents.forEach((a, i) => {
+        if (!rail && quiet.has(a.address)) {
+          const open = Boolean(shownQuiet[a.space]), all = still.get(a.space);
+          if (!quiet.has(group.agents[i - 1]?.address)) group.rows.push(this.quietRow(t, a.space, all.length, open));
+          if (!open) return;
+        }
         if (a.focused) group.focused = group.rows.length;
         // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
         if (rail) {
