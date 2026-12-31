@@ -4,7 +4,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
-import { moveTarget, moveBeside, unsplit, keeps, hideTab, hidePane } from "./move.js";
+import { moveTarget, moveBeside, unsplit, keeps, hideTab, hidePane, hideMany, tabGroups } from "./move.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -74,7 +74,7 @@ export default class Tabs extends View {
     cx.spawn(async cx => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "move") cx.spawn(cx => { const m = shared("toolwindow-move"); return m.whole ? hideTab(m.id) : m.hide ? hidePane(m, cx) : m.place ? moveBeside(m, cx) : unsplit(m, cx); });
+        if (command === "move") cx.spawn(cx => { const m = shared("toolwindow-move"); return m.which ? hideMany(m, cx) : m.whole ? hideTab(m.id) : m.hide ? hidePane(m, cx) : m.place ? moveBeside(m, cx) : unsplit(m, cx); });
         // For keys.json, in place of tab.close and pane.close.
         if (command === "hide") { const id = spaces().find(s => s.active)?.tabs.find(c => c.active)?.id; if (id) hideTab(id); }
         if (command === "hide-pane") {
@@ -336,7 +336,11 @@ export default class Tabs extends View {
           if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: c.index });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "toolwindow-menu", kind: "popup", width: 230, props: { tab: "tab", target: { id: c.id, space: space.id, movable: Boolean(moveTarget(c.id)) } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation();
+          const { others, right, idle, all } = tabGroups(c.id);
+          openOverlay({ mod: "toolwindow-menu", kind: "popup", width: 230, props: { tab: "tab", target: { id: c.id, space: space.id, movable: Boolean(moveTarget(c.id)),
+            many: { others: others.length, right: right.length, idle: idle.length, all: all.length } } } });
+        })
         .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(170).truncate().child(name))

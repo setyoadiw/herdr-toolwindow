@@ -11,7 +11,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
 - **Busy tabs hide instead of closing**: the − on the tab or pane of an agent or a running program leaves it running, listed as Hidden in the sidebar. Click it there to bring it back, or right-click it and choose Close to end it. A shell at its prompt, a file or a diff has an ×, which closes it. For the shortcuts to do the same, set `ctrl-shift-w` to `toolwindow-tabs.hide` and `ctrl-shift-x` to `toolwindow-tabs.hide-pane` in Herdr's `keys.json`
-- **Right-click menus**: Cut, Copy and Paste in a terminal or Claude Code session, and Split Right, Split Down, Split and Move and Unsplit on a tab
+- **Right-click menus**: Cut, Copy and Paste in a terminal or Claude Code session, and Split Right, Split Down, Split and Move, Unsplit and Hide Other, All, Idle or Tabs to the Right on a tab
 - **Icon strip** (right edge): opens and closes Files, Changes and Devices, with the Git panel's icon at the bottom
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
 - **Files** (right): project tree with colored file icons

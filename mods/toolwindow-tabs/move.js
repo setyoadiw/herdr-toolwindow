@@ -68,3 +68,30 @@ export async function hidePane({ id, terminal }, cx) {
   run("tab.select", { id });
   run("tab.settle", { id: tab });
 }
+
+// What "Hide Other Tabs" and the like are about, seen from the tab `id`. Idle ones are agents that
+// wait for nothing and shells at their prompt: not one at work, with news, or a file.
+export function tabGroups(id) {
+  const space = spaces().find(s => s.tabs.some(t => t.id === id)), all = panes();
+  const shown = (space?.tabs ?? []).filter(t => !t.settled || t.active), at = shown.findIndex(t => t.id === id);
+  const own = t => all.filter(p => p.tab === t.id);
+  const idle = t => own(t).length > 0 && own(t).every(p => p.terminal && (p.program?.shell || p.status === "idle"));
+  const blank = t => own(t).length === 1 && Boolean(own(t)[0].terminal) && !busy(own(t)[0]);
+  // "All" leaves an empty shell to look at: one that's there, or else a new one.
+  const spare = shown.find(t => t.active && blank(t)) ?? shown.find(blank);
+  return { space, spare, others: shown.filter(t => t.id !== id), right: shown.slice(at + 1),
+    idle: shown.filter(t => !t.active && idle(t)), all: shown.filter(t => t !== spare) };
+}
+// Each tab does what its own button does: hide, or close when nothing runs in it.
+export async function hideMany({ id, which }, cx) {
+  const groups = tabGroups(id), going = groups[which] ?? [], { space, spare } = groups;
+  if (!space || !going.length) return;
+  const current = () => spaces().find(s => s.id === space.id)?.tabs.find(t => t.active)?.id;
+  const until = async done => { for (let i = 0; i < 100 && !done(); i++) await wait(cx, 50); return done(); };
+  const gone = new Set(going.map(t => t.id));
+  if (which === "all" && !spare) run("tab.new", { space: space.id });
+  else if (gone.has(current())) run("tab.select", { id: which === "all" ? spare.id : id });
+  // Only once another tab is shown, so the space never runs empty.
+  if (!await until(() => current() && !gone.has(current()))) return;
+  for (const t of going) run(keeps(t.id) ? "tab.settle" : "tab.close", { id: t.id });
+}
