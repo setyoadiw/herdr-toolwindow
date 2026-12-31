@@ -14,6 +14,10 @@ import { copy, cut, paste, selectionOf, ownSelection, splitTab } from "./edit.js
 
 const own = name => `mods/toolwindow-menu/${name}.svg`;
 
+// Done by the tab bar, as this menu closes: { id, place } splits and moves, { id, terminal? } unsplits.
+const move = what => () => { setShared("toolwindow-move", what); run("toolwindow-tabs.move"); };
+const split = tab => panes().filter(p => p.tab === tab).length;
+
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
@@ -41,7 +45,7 @@ function items(p, git) {
       const toProgram = term?.labels?.["herdr.right-click"] === "program";
       // A terminal shown outside a tab (a layout terminal block, a window) has
       // no pane to split, zoom or close: its pane is the block's id.
-      const inTab = panes().some((pane) => pane.pane === tg.pane);
+      const inTab = panes().find((pane) => pane.pane === tg.pane);
       const none = !selectionOf(tg.terminal) && !ownSelection(tg.terminal);
       return [
         ...(term
@@ -56,6 +60,7 @@ function items(p, git) {
               ["Rename", "pane.rename", { pane: tg.pane }, { line: Boolean(term) }],
               ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
               ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
+              ...(term && split(inTab.tab) > 1 ? [["Unsplit", move({ id: inTab.tab, terminal: tg.terminal }), {}, { icon: null }]] : []),
               ["Zoom", "pane.zoom", { pane: tg.pane }],
             ]
           : []),
@@ -71,14 +76,15 @@ function items(p, git) {
       ];
     }
     case "tab": {
-      const off = !tg.movable, move = place => () => { setShared("toolwindow-move", { id: tg.id, place }); run("toolwindow-tabs.move"); };
+      const off = !tg.movable, count = split(tg.id);
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
         ["Split Right", () => splitTab(tg.id, "right"), {}, { icon: "mods/pane/split-right.svg", line: true }],
-        ["Split and Move Right", move("right"), {}, { off, icon: null }],
+        ["Split and Move Right", move({ id: tg.id, place: "right" }), {}, { off, icon: null }],
         ["Split Down", () => splitTab(tg.id, "down"), {}, { icon: "mods/pane/split-down.svg" }],
-        ["Split and Move Down", move("down"), {}, { off, icon: null }],
+        ["Split and Move Down", move({ id: tg.id, place: "down" }), {}, { off, icon: null }],
+        ...(count > 1 ? [[count > 2 ? "Unsplit All" : "Unsplit", move({ id: tg.id }), {}, { icon: null }]] : []),
         ["Close", "tab.close", { id: tg.id }],
       ];
     }

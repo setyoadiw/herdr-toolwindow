@@ -4,7 +4,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
-import { moveTarget, moveBeside } from "./move.js";
+import { moveTarget, moveBeside, unsplit } from "./move.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -69,12 +69,12 @@ export default class Tabs extends View {
     this.shown = [];
     this.widths = new Map();
     this.edges = { left: [], right: [] };
-    // "Devices: show or hide" in the command palette, and "Split and Move" in a tab's menu:
+    // "Devices: show or hide" in the command palette, and "Split and Move" and "Unsplit" in menus:
     // done here because the menu may close at any moment.
     cx.spawn(async cx => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "move") cx.spawn(cx => moveBeside(shared("toolwindow-move"), cx));
+        if (command === "move") cx.spawn(cx => { const m = shared("toolwindow-move"); return m.place ? moveBeside(m, cx) : unsplit(m, cx); });
         if (command !== "devices") continue;
         const root = layout(), open = shownPanel(findNode(root, "panel"), findNode(root, "panel-body")) === "devices";
         this.choosePanel(spaces().find(p => p.active), open ? null : "devices", cx);
