@@ -65,6 +65,7 @@ On a Mac, in Terminal:
 ```sh
 git clone https://github.com/setyoadiw/herdr-toolwindow.git
 cd herdr-toolwindow
+for m in mods/toolwindow-*; do mkdir -p ~/.config/herdr-app/$m && cp $m/mod.json ~/.config/herdr-app/$m/; done
 cp -R mods/toolwindow-* ~/.config/herdr-app/mods/
 cp layouts/toolwindow.* ~/.config/herdr-app/layouts/
 ```
