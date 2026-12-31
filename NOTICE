@@ -7,11 +7,12 @@ This project includes work by others:
 
 Herdr (https://github.com/herdrdev/herdr-app), Apache License 2.0
   layouts/toolwindow.json is changed from Herdr 0.1.21's "main" layout: it adds
-  the branch button, the Git panel and the Devices panel, and replaces the
+  the branch button, the Git panel, the Devices panel and the icon strip, and replaces the
   sidebar and the Files and Changes panels.
   mods/toolwindow-tabs is changed from Herdr 0.1.21's "sheet-tabs" mod: main.js
-  adds the Devices button and its command, and mod.json has another title. Its
-  sidebar.js and SVG files are unchanged.
+  adds the Devices button and its command and the icon strip at the right edge,
+  and mod.json has another title. files.svg, commit.svg, devices.svg and git.svg
+  are new. Its sidebar.js and other SVG files are unchanged.
   mods/toolwindow-side is changed from Herdr 0.1.21's "sheet-side" mod: main.js,
   agents.js and spaces.js show each space as a card with its agents and Git
   state in it, and mod.json has another title. menus.js adds the menus
@@ -22,6 +23,8 @@ IntelliJ IDEA Community (https://github.com/JetBrains/intellij-community),
 Copyright (C) JetBrains s.r.o., Apache License 2.0
   Most file icons in mods/toolwindow-git/filetypes. Its notice is in
   licenses/IntelliJ-NOTICE.txt. See mods/toolwindow-git/filetypes/NOTICE.md.
+  files.svg, commit.svg and devices.svg in mods/toolwindow-tabs are drawn to look
+  like the tool window icons of IntelliJ IDEA and Android Studio.
 
 Lucide (https://lucide.dev), ISC License, and Feather, MIT License
   Some toolbar icons in mods/toolwindow-git, mods/toolwindow-devices and

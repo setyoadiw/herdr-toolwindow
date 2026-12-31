@@ -233,16 +233,16 @@ export default class Tabs extends View {
     const root = layout(), space = spaces().find(p => p.active);
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body"), dock = findNode(root, "git-dock");
     const enabled = shared("workspace.panels") ?? ["files", "changes"], open = shownPanel(panel, body);
-    const button = (id, label, icon, on, action, size = 17) => div().id(`strip-${id}`).size(30).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+    const button = (id, label, icon, on, action, size = 20) => div().id(`strip-${id}`).size(30).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
       .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.selected)).hover(s => s.bg(on ? t.selected : t.hover).text_color(t.foreground))
       .accessibility_label(label).tooltip(label).on_click(action).child(svg(icon).size(size));
-    const side = (id, label, icon, size) => button(id, label, icon, open === id, (_e, cx) => this.choosePanel(space, open === id ? null : id, cx), size);
+    const side = (id, label, icon) => button(id, label, icon, open === id, (_e, cx) => this.choosePanel(space, open === id ? null : id, cx));
     return v_flex().id("tool-strip").size_full().items_center().gap(6).pt(6).pb(4)
-      .when(enabled.includes("files"), el => el.child(side("files", "Files", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(side("changes", "Changes", "mods/changes/changes.svg", 20)))
-      .child(side("devices", "Devices", "mods/toolwindow-devices/devices.svg"))
+      .when(enabled.includes("files"), el => el.child(side("files", "Files", "mods/toolwindow-tabs/files.svg")))
+      .when(enabled.includes("changes"), el => el.child(side("changes", "Changes", "mods/toolwindow-tabs/commit.svg")))
+      .child(side("devices", "Devices", "mods/toolwindow-tabs/devices.svg"))
       .child(div().flex_1())
-      .when(Boolean(dock), el => el.child(button("git", "Git", "mods/toolwindow-tabs/git.svg", !dock.hidden, () => run("layout.toggle", { id: "git-dock" }))));
+      .when(Boolean(dock), el => el.child(button("git", "Git", "mods/toolwindow-tabs/git.svg", !dock.hidden, () => run("layout.toggle", { id: "git-dock" }), 17)));
   }
 
   render(cx) {
