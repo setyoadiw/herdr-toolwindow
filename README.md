@@ -7,7 +7,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 ## What you get
 
 - **Your agents and terminals** stay in the middle, with Herdr's own tabs
-- **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Agents that need you move to the top of their card, and a click on "needs you" opens the next one. Each card shows its branch and number of changed files. The + on a card starts a terminal, Claude Code or another installed agent in that space, or in a new worktree of its own. Right-click an agent to rename, pin, restart or close it. Agents idle for over an hour share one line. Fold the cards you don't need: they still say how many agents need you, work or are done
+- **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Agents that need you move to the top of their card, then come the ones working and the latest to finish, and a click on "needs you" opens the next one. Each card shows its branch and number of changed files. The + on a card starts a terminal, Claude Code or another installed agent in that space, or in a new worktree of its own. Right-click an agent to rename, pin, restart or close it. Agents idle for over an hour share one line. Fold the cards you don't need: they still say how many agents need you, work or are done
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
 - **Right-click menus**: Cut, Copy and Paste in a terminal or Claude Code session, and Split Right, Split Down, Split and Move and Unsplit on a tab

@@ -356,10 +356,13 @@ export class AgentList {
       still.set(a.space, [...(still.get(a.space) ?? []), a.address]);
     }
     const quiet = new Set([...still.values()].filter(l => l.length > 1).flat());
-    // In a space: those that need you, pinned ones, the order of its tabs, then the quiet ones.
+    // In a space, by activity and not by tab: those that need you, pinned ones, working ones, the
+    // latest to finish, then the quiet ones. A finished one keeps its place once it's been seen.
+    const works = a => Number(status(a) === "working"), latest = a => this.changed[a.address].at;
     const ordered = list.filter(a => a.pinned || !nested.has(a.address)).map((a, i) => ({ a, i }))
       .sort((x, y) => place(x.a) - place(y.a) || asks(y.a) - asks(x.a) || Number(Boolean(y.a.pinned)) - Number(Boolean(x.a.pinned))
-        || Number(quiet.has(x.a.address)) - Number(quiet.has(y.a.address)) || x.i - y.i).map(({ a }) => a);
+        || Number(quiet.has(x.a.address)) - Number(quiet.has(y.a.address)) || works(y.a) - works(x.a)
+        || latest(y.a) - latest(x.a) || x.i - y.i).map(({ a }) => a);
     setAgentOrder(ordered.map(a => a.address));
     this.waiting = [...new Set([...ordered, ...list])].filter(a => a.status === "blocked").map(a => a.pane);
     const titles = labelsFor(ordered), shown = focused()?.agent, choices = helperChoices(), out = new Map();
