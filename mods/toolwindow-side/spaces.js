@@ -614,6 +614,18 @@ export class SpaceList {
     cx.notify();
   }
 
+  // Opens the menu of what to start in this space. Like the arrow, it doesn't open or drag the space.
+  add(w, t) {
+    return h_flex().id(`space-add-${w.id}`).size(20).flex_none().items_center().justify_center().rounded(4)
+      .text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("New terminal or agent here")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => { if (this.pressed === null) cx.stop_propagation(); })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 320, props: { menu: "add", space: w.id } });
+      })
+      .child(svg("mods/workspace-chrome/plus.svg").size(12));
+  }
+
   // The arrow doesn't start a drag or open the space.
   arrow(w, group, open, t) {
     const slot = h_flex().id(`space-fold-${w.id}`).w(14).h(20).flex_none().items_center().justify_center().rounded(4);
@@ -699,7 +711,7 @@ export class SpaceList {
           .child(div().flex_1().min_w(SIDE_MIN).truncate().font_medium().text_color(active ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .when(Boolean(group), el => el.child(div().flex_none().px(7).py(1).rounded_full()
             .bg(tint(fill, "24")).text_size(11).text_color(fill).child(String(group?.count ?? ""))))
-          .child(this.arrow(w, group, open, t)),
+          .child(h_flex().flex_none().gap(1).child(this.add(w, t)).child(this.arrow(w, group, open, t))),
       )
       .when(Boolean(g), el => el.child(this.gitLine(g, files, tree, w.name, t)))
       // Open, its agents say it themselves.

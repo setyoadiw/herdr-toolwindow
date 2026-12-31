@@ -1,6 +1,8 @@
-import { div, svg } from "gpui-kit";
+// Changed from `sheet-side` in Herdr 0.1.21 (Apache License 2.0, see /NOTICE): adds the "add" menu
+// of a space's + button.
+import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { closeOverlay, exec, keys, knownAgents, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
@@ -54,6 +56,9 @@ export function icon(name, size) {
   return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
 }
 
+// Herdr's own + menu keeps the agents it found here, by machine: shown at once while asking again.
+const KNOWN = "new-menu.agents";
+
 export class SidebarMenu {
   constructor(options, cx) {
     this.options = options;
@@ -61,6 +66,19 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (options.menu === "add") {
+      this.scroll = ScrollHandle.new();
+      const machine = spaces().find(s => s.id === options.space)?.machine, where = machine ?? "";
+      this.agents = shared(KNOWN)?.[where] ?? null;
+      cx.spawn(async cx => {
+        try {
+          this.agents = await knownAgents({ on: machine });
+          setShared(KNOWN, { ...shared(KNOWN), [where]: this.agents });
+        } catch { this.failed = true; }
+        cx.notify();
+      });
+      return;
+    }
     if (options.menu !== "space") {
       this.scroll = ScrollHandle.new();
       cx.spawn(async cx => {
@@ -108,6 +126,27 @@ export class SidebarMenu {
     ];
   }
 
+  // A terminal or an installed agent, in a new tab of this space and in its folder.
+  addItems() {
+    const { space: id } = this.options;
+    const start = argv => () => {
+      closeOverlay(props().overlay);
+      const space = spaces().find(s => s.id === id), folder = space && place(space, panes());
+      if (space) run("tab.new", { space: id, ...(folder ? { folder } : {}), ...(argv ? { argv } : {}) });
+    };
+    return [
+      { label: "Terminal", icon: "terminal", action: start() },
+      ...(this.agents ?? []).filter(a => a.installed).map((a, i) => ({ label: a.name, agent: a, separated: i === 0,
+        hint: i < 9 ? String(i + 1) : "", action: start(a.run) })),
+    ];
+  }
+
+  // Under the agents: why there are none.
+  addNote() {
+    if (this.options.menu !== "add" || this.agents?.some(a => a.installed)) return null;
+    return this.failed ? "Could not check installed agents" : this.agents ? "No agents installed" : "Checking installed agents…";
+  }
+
   spaceItems() {
     const { space: id } = this.options;
     const command = (label, icon, name) => ({ label, icon, hint: formatShortcut(keys().find(b => b.section === "global"
@@ -137,7 +176,8 @@ export class SidebarMenu {
   }
 
   render(t) {
-    const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
+    const menu = this.options.menu === "space" ? this.spaceItems() : this.options.menu === "add" ? this.addItems() : this.machines();
+    const note = this.addNote();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
@@ -156,6 +196,8 @@ export class SidebarMenu {
         } else if (e.key === "enter") {
           if (this.colors && this.colorAt >= 0) this.chooseColor(PALETTE[this.colorAt][0]);
           else menu[this.at]?.action();
+        } else if (this.options.menu === "add" && /^[1-9]$/.test(e.key) && !e.modifiers.control && !e.modifiers.platform && !e.modifiers.alt) {
+          menu[Number(e.key)]?.action();
         } else return;
         cx.stop_propagation();
         cx.notify();
@@ -169,7 +211,8 @@ export class SidebarMenu {
             item.action();
             cx.notify();
           })
-          .child(icon(item.icon, 14).text_color(t.muted))
+          .child(!item.agent ? icon(item.icon, 14).text_color(t.muted) : !item.agent.icon ? icon("terminal", 14).text_color(t.muted)
+            : item.agent.tint ? svg(item.agent.icon).size(14).flex_none().text_color(t.foreground) : image(item.agent.icon).size(14).flex_none())
           .child(div().flex_1().truncate().child(item.label))
           .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
           .when(item.checked, el => el.child(icon("check", 14)))
@@ -183,7 +226,8 @@ export class SidebarMenu {
             .on_click(() => this.chooseColor(token))
             .child(h_flex().size(16).items_center().justify_center().rounded(4).bg(markFill(t, token))
               .when(token === selected, el => el.child(icon("check", 11).text_color(t.chrome))))))];
-      }));
+      }))
+      .when(Boolean(note), el => el.child(div().px(8).py(6).text_size(11.5).text_color(t.dim).child(note)));
   }
 }
 

@@ -7,7 +7,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 ## What you see
 
 - **Tabs and terminals** as in Herdr's `main` layout.
-- **Sidebar:** one list in place of Spaces and Agents. Each space is a card: a letter tile in the space's color, its name, number of agents and an arrow to fold it, then a line with branch, ahead/behind and changed files. A folded card adds a line such as "1 needs you · 2 working". Under it, at least 42px per agent: icon with a status dot, title on up to two lines, then status and time ("Working · 3m"). Agents that need you come first, on a red tint, and their card has a red edge; else the space in use has an edge in its color. "2 need you" beside the heading opens the next one.
+- **Sidebar:** one list in place of Spaces and Agents. Each space is a card: a letter tile in the space's color, its name, number of agents, a + with a menu to start a terminal or any installed agent in that space's folder, and an arrow to fold it, then a line with branch, ahead/behind and changed files. A folded card adds a line such as "1 needs you · 2 working". Under it, at least 42px per agent: icon with a status dot, title on up to two lines, then status and time ("Working · 3m"). Agents that need you come first, on a red tint, and their card has a red edge; else the space in use has an edge in its color. "2 need you" beside the heading opens the next one.
 - **Top row, 46px:** a branch button (160px) with the current branch and a chevron, then the tabs, then `Files`, `Changes` and `Devices` buttons.
 - **Right panel, 368px, 280 to 900px:** one of three views.
   - *Files:* the project as a tree, folders first, with colored 16px file icons.
