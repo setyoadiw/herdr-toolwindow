@@ -6,7 +6,8 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 
 ## What you get
 
-- **Your agents and terminals** stay in the middle, with Herdr's own tabs, spaces and agent list
+- **Your agents and terminals** stay in the middle, with Herdr's own tabs
+- **Sidebar** (left): each space is a card with its agents in it, and every agent shows its status and for how long. Fold the cards you don't need
 - **Git branch button** (top left): search, switch, create, merge and update branches
 - **Git panel** (bottom): branch tree, commit graph, changed files, right-click menus, Log and Console tabs
 - **Changes** (right): pick files and commit, or shelve them. Shelves use the same `.idea/shelf` files as JetBrains IDEs
@@ -18,7 +19,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 
 Claude Code and other agents run in the main area as usual. The panels sit around them.
 
-![A Claude Code session in the main area and in the Agents list, with the Git panel below and the project tree on the right](images/agent-terminal.png)
+![A Claude Code session in the main area and in the sidebar, with the Git panel below and the project tree on the right](images/agent-terminal.png)
 
 ### Git branch button on top
 

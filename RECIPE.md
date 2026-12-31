@@ -6,7 +6,8 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 
 ## What you see
 
-- **Sidebar, tabs and terminals** as in Herdr's `main` layout.
+- **Tabs and terminals** as in Herdr's `main` layout.
+- **Sidebar:** one list in place of Spaces and Agents. Each space is a card: a letter tile in the space's color, its name, branch, number of agents and an arrow to fold it. Under it, 42px per agent: icon with a status dot, title, then status and time ("Working · 3m"). The space in use has an edge in its color.
 - **Top row, 46px:** a branch button (160px) with the current branch and a chevron, then the tabs, then `Files`, `Changes` and `Devices` buttons.
 - **Right panel, 368px, 280 to 900px:** one of three views.
   - *Files:* the project as a tree, folders first, with colored 16px file icons.
@@ -22,21 +23,24 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 - Shelves are read and written in `.idea/shelf`, the format JetBrains IDEs use.
 - On a device's screen a click taps, a drag moves the finger live, the wheel scrolls, and typed text goes to the device. The picture stops while the panel is hidden.
 - The Git panel is hidden in spaces without Git.
-- Agent statuses look and work as in `main`; this layout doesn't change them.
+- Click a space or an agent to open it. Drag a space to move it, right-click it for its menu, hover an agent to pin it to the top of its space.
+- Agent statuses mean the same as in `main`. A folded space shows `!` when one of its agents needs you and a dot when one is done, and the heading counts the agents that need you.
 
 ## Built from
 
-- `layouts/toolwindow.json`: Herdr 0.1.21's `main`, with blocks `branch-bar`, `git-dock` and `devices` added, and the `files` and `changes` blocks showing `toolwindow-git`.
+- `layouts/toolwindow.json`: Herdr 0.1.21's `main`, with blocks `branch-bar`, `git-dock` and `devices` added, `agents` removed, the sidebar showing `toolwindow-side`, and the `files` and `changes` blocks showing `toolwindow-git`.
 - `mods/toolwindow-git`: every Git, file, diff and editor view. Its `view` prop picks one: `branch`, `dock`, `project` or `commit`; without it, it's the Git panel in a tab. Runs `git`, PowerShell, `cmd` and `sh`, and on a Mac `open` and `trash`.
 - `mods/toolwindow-devices`: the Devices panel. Talks to adb's server on 127.0.0.1:5037, to an emulator's gRPC port for pictures and its console port for touch, and runs `emulator`, `adb`, PowerShell and Explorer.
 - `mods/toolwindow-tabs`: Herdr's `sheet-tabs` with a Devices button and the command `toolwindow-tabs.devices`.
-- Shipped mods it uses: `sheet-side`, `sheet-pane`, and icons from `workspace-chrome`.
+- `mods/toolwindow-side`: Herdr's `sheet-side` with the agents inside their space's card.
+- Shipped mods it uses: `sheet-pane`, and icons from `workspace-chrome`.
 
 ## Watch out
 
 - `fs.writeFile` ignores where a part of a `Uint8Array` starts: copy with `slice`, not `subarray`, or pictures are saved broken and show black.
 - An image is blank while it loads, and Herdr doesn't say when it's done. Give each picture a new file, stack it on those of the last 0.6 seconds and one older, then delete the rest.
 - Device pictures belong in `data/toolwindow-devices`, not under `mods`: Herdr loads what is saved there a second time, and the older picture that shows meanwhile flickers.
+- The sidebar scrolls to its direct children, so a card is drawn row by row: only its first and last rows have round corners.
 - Sizes are in points. A Mac's screen has two pixels for each, so ask the emulator for twice as many or the picture is blurry.
 - Reading from a quiet socket gives up after 30 seconds. Treat that as normal and ask again.
 - A click event has no position; use the window's mouse position to place a menu.
@@ -46,7 +50,7 @@ IntelliJ-style tool windows around your terminals in Herdr: a Git branch button 
 
 ## Done when
 
-- `herdr-app check` passes for all three mods.
-- `layout.switch {name: "toolwindow"}` shows the branch button, the three buttons on the right and, in a Git project, the Git panel with its graph.
+- `herdr-app check` passes for all four mods.
+- `layout.switch {name: "toolwindow"}` shows the spaces as cards with their agents, the branch button, the three buttons on the right and, in a Git project, the Git panel with its graph.
 - Double-clicking a file opens the editor in a tab, and double-clicking a changed file opens its diff.
 - A click on an emulator's screen opens the app under it, and the picture never flashes black while dragging.
