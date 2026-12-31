@@ -263,8 +263,12 @@ export default class Tabs extends View {
     // Hidden ones are in the sidebar.
     const shown = (space?.tabs ?? []).filter(tab => !tab.settled || tab.active);
     const active = shown.findIndex(tab => tab.active);
-    // Shown because the others were closed: then it's no longer a hidden one.
-    if (shown[active]?.settled) run("tab.unsettle", { id: shown[active].id });
+    // When a tab closes, Herdr shows its neighbour even if that's a hidden one: go to the nearest
+    // that isn't, or with none left, it's no longer hidden.
+    if (shown[active]?.settled) {
+      const near = shown.filter((_tab, i) => i !== active).sort((a, b) => Math.abs(a.index - shown[active].index) - Math.abs(b.index - shown[active].index))[0];
+      run(near ? "tab.select" : "tab.unsettle", { id: (near ?? shown[active]).id });
+    }
     const selected = shown[active]?.id;
     const allPanes = panes();
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
