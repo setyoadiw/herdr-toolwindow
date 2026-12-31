@@ -2,7 +2,8 @@
 // under their space, on two lines each.
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, openOverlay, run, setAgentOrder, window, layoutOptions } from "herdr";
+import { place as placeOf } from "./spaces.js";
+import { agents, terminals, panes, focused, spaces, home, hc, openOverlay, run, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -108,6 +109,15 @@ function helperChoices() {
   } catch { return {}; }
 }
 const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+
+// A terminal that works outside its space's folder says where. That folder is the space's first
+// terminal's, as on its card: the one it was made in may be long out of date.
+const plain = path => (path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").replace(/^[A-Za-z]:.*/, x => x.toLowerCase());
+function elsewhere(cwd, folder) {
+  const at = plain(cwd), base = plain(folder);
+  // Everything is in the home folder, so there only the folder itself counts.
+  return !at || !base || at === base || (base !== plain(home()) && at.startsWith(`${base}/`)) ? null : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+}
 
 export class AgentList {
   constructor(cx, persist) {
@@ -224,6 +234,8 @@ export class AgentList {
     };
     const duration = age(now - this.changed[a.address].at);
     const away = spaces().some(s => s.tabs.some(c => c.id === a.tab && c.settled && !c.active));
+    const ps = panes(), own = spaces().find(s => s.id === a.space);
+    const folder = own ? elsewhere(ps.find(p => p.pane === a.pane)?.cwd, placeOf(own, ps)) : null;
     const pic = appIcon(a.program, 16, t);
     const tone = a.status === "idle" ? t.dim : t[a.status] ?? t.dim;
     const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
@@ -234,14 +246,16 @@ export class AgentList {
       .when(a.focused, el => el.bg(tint(fill, "29")))
       .when(!a.focused && a.status === "blocked", el => el.bg(tint(t.blocked, "1a")))
       .when(!a.focused, el => el.hover(s => s.bg(t.hover))).cursor_pointer()
-      .tooltip([a.space_name, title].filter(Boolean).join(" · "))
+      .tooltip([a.space_name, title, folder && `works in ${folder}`].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
         cx.notify();
       })
+      .when(this.drag?.over && this.drag.terminal === a.address, el => el.opacity(0.5))
+      .on_mouse_down("left", () => { this.drag = { terminal: a.address, space: a.space, over: null }; })
       .on_click(() => run("pane.focus", { pane: a.pane }))
-      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 260,
+      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 320,
         props: { menu: "agent", agent: a.address, pinned: Boolean(a.pinned) } }))
       .child(h_flex().id(`agent-icon-${a.address}`).relative().size(28).flex_none().items_center().justify_center().rounded(8).bg(t.hover)
         .child(pic ?? svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted))
@@ -255,7 +269,7 @@ export class AgentList {
         .child(h_flex().h(14).min_w(0).items_center().gap(4)
           .child(div().flex_1().min_w(0).truncate().line_height(1.3).text_size(11).text_color(tone)
             .when(a.status === "blocked", el => el.font_medium())
-            .child([WORDS[a.status], duration, away && "Hidden"].filter(Boolean).join(" · ")))
+            .child([WORDS[a.status], duration, away && "Hidden", folder].filter(Boolean).join(" · ")))
           .when(this.hovered === a.address, el => el.child(this.pin(t, a)))))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
@@ -299,15 +313,17 @@ export class AgentList {
   }
 
   // A terminal without an agent, in a hidden tab: it has no other place to come back from.
-  hiddenRow(t, tab, lead, rail) {
+  hiddenRow(t, tab, lead, rail, space) {
     const live = clean(lead.title), name = tab.named ? tab.name : live && live !== lead.terminal && !/^[~/]|^[A-Za-z]:\\/.test(lead.title) ? live : lead.program?.name ?? "Terminal";
     const show = () => run("tab.select", { id: tab.id });
     const pic = (appIcon(lead.program, rail ? 13 : 16, t) ?? svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted));
     const box = h_flex().id(`hidden-${tab.id}`).rounded(7).flex_none().items_center().cursor_pointer().hover(s => s.bg(t.hover))
       .tooltip(`${name} · hidden, click to show`).on_click(show)
-      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 160, props: { menu: "hidden", tab: tab.id } }));
+      .on_mouse_down("right", () => openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 320, props: { menu: "hidden", tab: tab.id } }));
     if (rail) return h_flex().flex_none().justify_center().child(box.w(36).h(24).justify_center().child(pic));
     return box.min_h(42).py(5).px(6).gap(10)
+      .when(this.drag?.over && this.drag.terminal === lead.terminal, el => el.opacity(0.5))
+      .on_mouse_down("left", () => { this.drag = { terminal: lead.terminal, space, over: null }; })
       .child(h_flex().size(28).flex_none().items_center().justify_center().rounded(8).bg(t.hover).child(pic))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().min_w(0).truncate().line_height(1.3).text_color(t.muted).child(name))
@@ -422,7 +438,7 @@ export class AgentList {
       const own = everyPane.filter(p => p.tab === tab.id), lead = own.find(p => p.terminal);
       if (!lead || own.some(p => p.terminal && listed.has(p.terminal))) continue;
       if (!out.has(s.id)) out.set(s.id, { agents: [], rows: [], count: 0, status: null, focused: -1, tally: [] });
-      out.get(s.id).rows.push(this.hiddenRow(t, tab, lead, rail));
+      out.get(s.id).rows.push(this.hiddenRow(t, tab, lead, rail, s.id));
     }
     return out;
   }

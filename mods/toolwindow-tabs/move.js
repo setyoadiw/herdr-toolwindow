@@ -20,11 +20,31 @@ async function relocate(terminal, id, place, cx) {
   const until = async done => { for (let i = 0; i < 100 && !done(); i++) await wait(cx, 50); return done(); };
   run("terminal.park", { terminal });
   if (!await until(() => !paneOf())) return null;
+  const home = spaces().find(s => s.tabs.some(t => t.id === id));
+  if (home && !home.active) run("space.select", { id: home.id });
   run("tab.select", { id });
-  await until(() => spaces().some(s => s.tabs.some(t => t.id === id && t.active)));
+  await until(() => spaces().some(s => s.active && s.tabs.some(t => t.id === id && t.active)));
   try { run("terminal.keep", { terminal, place }); } catch { }
   if (!await until(paneOf)) { run("terminal.keep", { terminal, place: "tab" }); await until(paneOf); }
   return paneOf()?.tab ?? null;
+}
+// "Move to Space", or an agent dragged to another card: it goes on in a new tab there, still in its
+// own folder. Herdr drops a space without tabs, so its last one leaves an empty shell behind.
+export async function moveToSpace({ terminal, space }, cx) {
+  const pane = panes().find(p => p.terminal === terminal), all = spaces(), to = all.find(s => s.id === space);
+  const from = pane && all.find(s => s.tabs.some(t => t.id === pane.tab)), tab = from?.tabs.find(t => t.id === pane.tab);
+  const beside = to?.tabs.find(t => t.active) ?? to?.tabs[0];
+  if (!tab || !beside || from.id === to.id || (from.machine ?? null) !== (to.machine ?? null)) return;
+  const alone = panes().filter(p => p.tab === tab.id).length === 1, name = alone ? (tab.named ? tab.name : "") : pane.name ?? "";
+  if (alone && from.tabs.length === 1) {
+    // Where the space was made may be long out of date: only when it still has that folder's name.
+    const made = from.folder?.split(/[\\/]/).filter(Boolean).pop() === from.name, folder = made ? from.folder : pane.cwd ?? from.folder;
+    run("tab.new", { space: from.id, ...(folder ? { folder } : {}) });
+    for (let i = 0; i < 100 && !(spaces().find(s => s.id === from.id)?.tabs.length > 1); i++) await wait(cx, 50);
+    if (!(spaces().find(s => s.id === from.id)?.tabs.length > 1)) return;
+  }
+  const next = await relocate(terminal, beside.id, "tab", cx);
+  if (next) run("tab.rename", { id: next, name }); // no name: not the terminal's id either
 }
 export async function moveBeside({ id, place }, cx) {
   const m = moveTarget(id);

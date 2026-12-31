@@ -467,6 +467,7 @@ export class SpaceList {
 
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors, agentList, width) {
+    this.agentList = agentList;
     const rows = this.ordered(sp, ms), groups = agentList.bySpace(t, collapsed, rows.map(r => r.w.id),
       new Map(rows.map(r => [r.w.id, markFill(t, colors[r.w.id])])), width);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
@@ -618,7 +619,7 @@ export class SpaceList {
   add(w, t) {
     return h_flex().id(`space-add-${w.id}`).size(20).flex_none().items_center().justify_center().rounded(4)
       .text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("New terminal or agent here")
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => { if (this.pressed === null) cx.stop_propagation(); })
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => { if (this.pressed === null && !this.agentList?.drag) cx.stop_propagation(); })
       .on_click((_e, cx) => {
         cx.stop_propagation();
         openOverlay({ mod: "toolwindow-side", kind: "popup", width: 216, height: 320, props: { menu: "add", space: w.id } });
@@ -631,19 +632,36 @@ export class SpaceList {
     const slot = h_flex().id(`space-fold-${w.id}`).w(14).h(20).flex_none().items_center().justify_center().rounded(4);
     if (!group) return slot;
     return slot.cursor_pointer().hover(s => s.bg(t.hover)).tooltip(open ? "Hide its agents" : "Show its agents")
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => { if (this.pressed === null) cx.stop_propagation(); })
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => { if (this.pressed === null && !this.agentList?.drag) cx.stop_propagation(); })
       .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(w.id, cx); })
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).text_color(t.dim));
   }
 
   // A space's card, drawn row by row: the list scrolls to its direct children, so each row stays one.
   card(rows, w, t, fill, waiting) {
-    const edge = waiting ? tint(t.blocked, "b3") : w.active ? tint(fill, "80") : t.border;
+    const list = this.agentList, target = list?.drag?.over === w.id;
+    // An agent held over another card on the same machine goes there.
+    const over = (_e, cx) => {
+      const drag = list?.drag;
+      if (!drag) return;
+      const from = spaces().find(s => s.id === drag.space), next = from && from.id !== w.id && (from.machine ?? null) === (w.machine ?? null) ? w.id : null;
+      if (drag.over !== next) { drag.over = next; cx.notify(); }
+    };
+    const drop = (_e, cx) => {
+      const drag = list?.drag;
+      if (!drag) return;
+      list.drag = null;
+      if (drag.over === w.id) { setShared("toolwindow-move", { terminal: drag.terminal, space: w.id }); run("toolwindow-tabs.move"); }
+      cx.notify();
+    };
+    const edge = target ? t.accent : waiting ? tint(t.blocked, "b3") : w.active ? tint(fill, "80") : t.border;
     return rows.map((row, i) => {
       const first = i === 0, last = i === rows.length - 1;
       return v_flex().flex_none().px(3).bg(cardBg(t)).border_l(1).border_r(1).border_color(edge)
         .when(first, el => el.pt(3).border_t(1).rounded_t(10))
         .when(last, el => el.pb(3).mb(7).border_b(1).rounded_b(10))
+        .when(target, el => el.bg(t.hover))
+        .on_mouse_move(over).on_mouse_up("left", drop)
         .child(row);
     });
   }

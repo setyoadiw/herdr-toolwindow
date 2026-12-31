@@ -88,6 +88,7 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (options.menu === "agent" || options.menu === "hidden") this.scroll = ScrollHandle.new();
     if (options.menu === "hidden") return;
     if (options.menu === "agent") {
       // The conversation a restart goes on with, once known.
@@ -176,15 +177,36 @@ export class SidebarMenu {
     ];
   }
 
+  // "Move to Space" opens the list of the other spaces on the same machine in place of the menu.
+  moveItem(id) {
+    if (!this.others(id).length) return [];
+    return [{ label: "Move to Space", icon: "layers", more: true, action: () => { this.moving = true; this.at = 0; } }];
+  }
+
+  others(id) {
+    const from = spaces().find(s => s.id === id);
+    return from ? spaces().filter(s => s.id !== id && (s.machine ?? null) === (from.machine ?? null)) : [];
+  }
+
+  targets(id, terminal) {
+    return this.others(id).map(s => ({ label: s.name, icon: "folder", action: () => {
+      closeOverlay(props().overlay);
+      setShared("toolwindow-move", { terminal, space: s.id });
+      run("toolwindow-tabs.move");
+    } }));
+  }
+
   agentItems() {
     const a = agents().find(x => x.address === this.options.agent);
     if (!a) return [];
+    if (this.moving) return this.targets(a.space, a.address);
     const pinned = this.options.pinned, alone = panes().filter(p => p.tab === a.tab).length === 1;
     const act = (name, args) => () => { closeOverlay(props().overlay); run(name, args); };
     const terminal = terminals().find(x => x.address === a.address);
     return [
       { label: "Rename", icon: "square-pen", action: alone ? act("tab.rename", { id: a.tab }) : act("pane.rename", { pane: a.pane }) },
       { label: pinned ? "Unpin" : "Pin to top", icon: pinned ? "pin-off" : "pin", action: act("terminal.pin", { terminal: a.address, pinned: !pinned }) },
+      ...this.moveItem(a.space),
       { label: this.restarting ? "Restarting…" : this.sure ? "Click again to restart" : "Restart", icon: "restart", danger: this.sure,
         action: cx => { if (this.sure) this.restart(a, terminal, this.session, alone, cx); else { this.sure = true; this.sureClose = false; } } },
       // One that is busy or waits for an answer closes on the second click.
@@ -197,10 +219,14 @@ export class SidebarMenu {
 
   // A hidden terminal without an agent.
   hiddenItems() {
-    const id = this.options.tab, act = (name, args) => () => { closeOverlay(props().overlay); run(name, args); };
+    const id = this.options.tab, home = spaces().find(s => s.tabs.some(x => x.id === id))?.id;
+    const terminal = panes().find(p => p.tab === id && p.terminal)?.terminal;
+    if (this.moving) return this.targets(home, terminal);
+    const act = (name, args) => () => { closeOverlay(props().overlay); run(name, args); };
     return [
       { label: "Show", icon: "terminal", action: act("tab.select", { id }) },
       { label: "Rename", icon: "square-pen", action: act("tab.rename", { id }) },
+      ...(terminal ? this.moveItem(home) : []),
       { label: "Close", icon: "x", separated: true, action: act("tab.close", { id, confirmed: true }) },
     ];
   }
@@ -282,7 +308,8 @@ export class SidebarMenu {
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
         if (e.key === "escape") {
-          if (this.colors) { this.colors = false; this.colorAt = -1; }
+          if (this.moving) { this.moving = false; this.at = 0; }
+          else if (this.colors) { this.colors = false; this.colorAt = -1; }
           else closeOverlay(props().overlay);
         } else if (e.key === "up" || e.key === "down") {
           this.colorAt = -1;
@@ -309,7 +336,7 @@ export class SidebarMenu {
           .text_color(item.danger ? t.blocked : t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click((_e, cx) => {
             this.at = i;
-            item.action(cx);
+            item.action(cx); // may open another list, which starts at its top
             cx.notify();
           })
           .child(!item.agent ? icon(item.icon, 14).text_color(t.muted) : !item.agent.icon ? icon("terminal", 14).text_color(t.muted)
@@ -317,6 +344,7 @@ export class SidebarMenu {
           .child(div().flex_1().truncate().child(item.label))
           .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
           .when(item.checked, el => el.child(icon("check", 14)))
+          .when(item.more, el => el.child(icon("chevron-right", 11).text_color(t.dim)))
           .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
         if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
