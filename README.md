@@ -19,7 +19,7 @@ A [Herdr](https://herdr.dev) layout that puts IntelliJ-style tool windows around
 
 Claude Code and other agents run in the main area as usual. The panels sit around them.
 
-![A Claude Code session in the main area, the sidebar showing three agents (one needs you, one idle, one working) inside their space, with the Git panel below and the project tree on the right](images/agent-terminal.png)
+![A Claude Code session in the main area, the sidebar showing a project, three worktrees and their agents, with the Git panel below and the project tree on the right](images/agent-terminal.png)
 
 ### Git branch button on top
 
